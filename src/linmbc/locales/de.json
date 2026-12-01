@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "An",
-  "toggle.off": "Aus",
+  "state.on": "Tastenbelegung ist an",
+  "state.off": "Tastenbelegung ist aus",
+  "toggle.turn_on": "Einschalten",
+  "toggle.turn_off": "Ausschalten",
+  "toggle.turning_on": "Wird eingeschaltet…",
+  "toggle.turning_off": "Wird ausgeschaltet…",
   "toggle.tooltip": "Tastenbelegung ein- oder ausschalten",
   "status.daemon_missing": "Hintergrunddienst wird gestartet…",
   "status.mice": "Maus: {names}",

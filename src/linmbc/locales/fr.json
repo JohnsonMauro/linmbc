@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "Activé",
-  "toggle.off": "Désactivé",
+  "state.on": "Réaffectation activée",
+  "state.off": "Réaffectation désactivée",
+  "toggle.turn_on": "Activer",
+  "toggle.turn_off": "Désactiver",
+  "toggle.turning_on": "Activation…",
+  "toggle.turning_off": "Désactivation…",
   "toggle.tooltip": "Active ou désactive la réaffectation des boutons",
   "status.daemon_missing": "Démarrage du service en arrière-plan…",
   "status.mice": "Souris : {names}",

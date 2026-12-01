@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "켜짐",
-  "toggle.off": "꺼짐",
+  "state.on": "재할당 켜짐",
+  "state.off": "재할당 꺼짐",
+  "toggle.turn_on": "켜기",
+  "toggle.turn_off": "끄기",
+  "toggle.turning_on": "켜는 중…",
+  "toggle.turning_off": "끄는 중…",
   "toggle.tooltip": "버튼 재할당을 켜거나 끕니다",
   "status.daemon_missing": "백그라운드 서비스를 시작하는 중…",
   "status.mice": "마우스: {names}",

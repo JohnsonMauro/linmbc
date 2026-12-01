@@ -122,6 +122,12 @@ GUI facts (verified 2026-10-07, KDE Plasma Wayland, PySide6 6.11.2):
 - The GUI shows one row per button of the detected mouse (no "add button").
   `BTN_LEFT` can be configured only in game profiles, never in `Default`
   (outside games the desktop would lose its click).
+- On/off (2026-12-01): a bold label shows the state ("Remapping is off") and
+  the button names the action ("Turn on"). A single "On"/"Off" button was read
+  as the action and left remapping off. The button stays disabled ("Turning
+  on…") until `StateChanged` confirms the value asked, or an error, or 10 s:
+  the first enable blocks the daemon ~2–3 s and a second click queued behind
+  it undid the first.
 - Profile order is GUI-only (`~/.config/linmbc/gui.toml`, drag and drop);
   `Default` is pinned on top. Removing a profile asks for confirmation.
 - dbus-python picks one signature for overloaded methods: KWin `loadScript`

@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "On",
-  "toggle.off": "Off",
+  "state.on": "Remapping is on",
+  "state.off": "Remapping is off",
+  "toggle.turn_on": "Turn on",
+  "toggle.turn_off": "Turn off",
+  "toggle.turning_on": "Turning on…",
+  "toggle.turning_off": "Turning off…",
   "toggle.tooltip": "Turn button remapping on or off",
   "status.daemon_missing": "Starting the background service…",
   "status.mice": "Mouse: {names}",

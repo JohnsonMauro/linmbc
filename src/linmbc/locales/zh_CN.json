@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "已开启",
-  "toggle.off": "已关闭",
+  "state.on": "按键重映射已开启",
+  "state.off": "按键重映射已关闭",
+  "toggle.turn_on": "开启",
+  "toggle.turn_off": "关闭",
+  "toggle.turning_on": "正在开启…",
+  "toggle.turning_off": "正在关闭…",
   "toggle.tooltip": "开启或关闭按键重映射",
   "status.daemon_missing": "正在启动后台服务…",
   "status.mice": "鼠标：{names}",

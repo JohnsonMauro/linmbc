@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "オン",
-  "toggle.off": "オフ",
+  "state.on": "割り当てはオンです",
+  "state.off": "割り当てはオフです",
+  "toggle.turn_on": "オンにする",
+  "toggle.turn_off": "オフにする",
+  "toggle.turning_on": "オンにしています…",
+  "toggle.turning_off": "オフにしています…",
   "toggle.tooltip": "ボタンの割り当てをオン／オフします",
   "status.daemon_missing": "バックグラウンドサービスを起動しています…",
   "status.mice": "マウス：{names}",

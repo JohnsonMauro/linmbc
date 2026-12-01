@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, QUrl, Slot
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QFont, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -47,6 +47,9 @@ LOG_TAIL_ON_START = 200
 COLUMNS = ("button", "keys", "mode", "delay")
 LEFT = code_of("BTN_LEFT")
 ROW_ICON = 32
+# The first "on" blocks the daemon ~2-3 s while it creates the virtual devices;
+# past this the button is released even without an answer (the state is reread).
+TOGGLE_TIMEOUT_MS = 10_000
 FLAG_W, FLAG_H = 20, 15  # flag-icons are 4:3
 
 
@@ -95,6 +98,13 @@ class MainWindow(QMainWindow):
         self.games = games
         self.state: dict[str, Any] = {}
         self._default_sent = False
+        # on/off value asked of the daemon and not confirmed yet: the button stays
+        # disabled meanwhile, or a second click would queue behind the first and undo it
+        self._pending_enabled: bool | None = None
+        self._toggle_timer = QTimer(self)
+        self._toggle_timer.setSingleShot(True)
+        self._toggle_timer.setInterval(TOGGLE_TIMEOUT_MS)
+        self._toggle_timer.timeout.connect(self._toggle_timed_out)
         self.log_lines: deque[str] = deque(maxlen=LOG_LINES)
         self.setWindowIcon(QIcon(str(LOGO)))
         self.resize(1000, 620)
@@ -102,7 +112,7 @@ class MainWindow(QMainWindow):
         client.state_changed.connect(self.apply_state)
         client.log_line.connect(self.append_log)
         client.available_changed.connect(lambda _up: self._show_status())
-        client.error.connect(lambda msg: self.append_log(tr("error.dbus", message=msg)))
+        client.error.connect(self._dbus_error)
         if client.is_available():
             client.refresh()
 
@@ -123,14 +133,16 @@ class MainWindow(QMainWindow):
         self._show_status()
 
     def _build_top(self) -> QHBoxLayout:
-        self.toggle = QPushButton()
-        self.toggle.setCheckable(True)
-        self.toggle.setMinimumWidth(120)
-        self.toggle.setToolTip(tr("toggle.tooltip"))
+        # The state and the action are shown apart: a single "On"/"Off" button was
+        # read as the action ("On" = turn it on) while it showed the state.
         bold = QFont()
         bold.setBold(True)
-        self.toggle.setFont(bold)
-        self.toggle.toggled.connect(self._toggled)
+        self.state_label = QLabel()
+        self.state_label.setFont(bold)
+        self.toggle = QPushButton()
+        self.toggle.setMinimumWidth(120)
+        self.toggle.setToolTip(tr("toggle.tooltip"))
+        self.toggle.clicked.connect(self._toggle_clicked)
         self.status = QLabel()
         self.status.setTextFormat(Qt.TextFormat.PlainText)  # window titles are not markup
         self.status.setWordWrap(True)
@@ -145,6 +157,7 @@ class MainWindow(QMainWindow):
         self.language.setCurrentIndex(max(0, self.language.findData(self.settings.language)))
         self.language.activated.connect(self._language_chosen)
         top = QHBoxLayout()
+        top.addWidget(self.state_label)
         top.addWidget(self.toggle)
         top.addWidget(self.status, 1)
         top.addWidget(QLabel(tr("language.label")))
@@ -226,6 +239,9 @@ class MainWindow(QMainWindow):
         first = not self.state
         buttons_changed = state.get("buttons") != self.state.get("buttons")
         self.state = state
+        pending = self._pending_enabled
+        if pending is not None and bool(state.get("enabled")) == pending:
+            self._release_toggle()
         if first and state.get("log_path"):
             self._load_log_tail(Path(state["log_path"]))
         if self.store.list().get(DEFAULT_PROFILE):
@@ -245,10 +261,13 @@ class MainWindow(QMainWindow):
     def _show_status(self) -> None:
         available = self.client.is_available()
         enabled = bool(self.state.get("enabled")) and available
-        with QSignalBlocker(self.toggle):
-            self.toggle.setChecked(enabled)
-        self.toggle.setText(tr("toggle.on" if enabled else "toggle.off"))
-        self.toggle.setEnabled(available)
+        pending = self._pending_enabled
+        self.state_label.setText(tr("state.on" if enabled else "state.off"))
+        if pending is not None:
+            self.toggle.setText(tr("toggle.turning_on" if pending else "toggle.turning_off"))
+        else:
+            self.toggle.setText(tr("toggle.turn_off" if enabled else "toggle.turn_on"))
+        self.toggle.setEnabled(available and pending is None)
         if not available:
             self.status.setText(tr("status.daemon_missing"))
             return
@@ -451,10 +470,32 @@ class MainWindow(QMainWindow):
 
     # --- on/off, language, log --------------------------------------------------
 
-    @Slot(bool)
-    def _toggled(self, on: bool) -> None:
-        self.client.set_enabled(on)
-        self.toggle.setText(tr("toggle.on" if on else "toggle.off"))
+    @Slot()
+    def _toggle_clicked(self) -> None:
+        if self._pending_enabled is not None:
+            return
+        self._pending_enabled = not self.state.get("enabled")
+        self.client.set_enabled(self._pending_enabled)
+        self._toggle_timer.start()
+        self._show_status()
+
+    def _release_toggle(self) -> None:
+        self._pending_enabled = None
+        self._toggle_timer.stop()
+
+    @Slot()
+    def _toggle_timed_out(self) -> None:
+        self._release_toggle()
+        if self.client.is_available():
+            self.client.refresh()
+        self._show_status()
+
+    @Slot(str)
+    def _dbus_error(self, message: str) -> None:
+        self.append_log(tr("error.dbus", message=message))
+        if self._pending_enabled is not None:
+            self._release_toggle()
+            self._show_status()
 
     @Slot(int)
     def _language_chosen(self, _index: int) -> None:

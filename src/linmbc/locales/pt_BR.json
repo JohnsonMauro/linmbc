@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "Ligado",
-  "toggle.off": "Desligado",
+  "state.on": "Remapeamento ligado",
+  "state.off": "Remapeamento desligado",
+  "toggle.turn_on": "Ligar",
+  "toggle.turn_off": "Desligar",
+  "toggle.turning_on": "Ligando…",
+  "toggle.turning_off": "Desligando…",
   "toggle.tooltip": "Liga ou desliga o remapeamento dos botões",
   "status.daemon_missing": "Iniciando o serviço em segundo plano…",
   "status.mice": "Mouse: {names}",

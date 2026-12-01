@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "Вкл.",
-  "toggle.off": "Выкл.",
+  "state.on": "Переназначение включено",
+  "state.off": "Переназначение выключено",
+  "toggle.turn_on": "Включить",
+  "toggle.turn_off": "Выключить",
+  "toggle.turning_on": "Включение…",
+  "toggle.turning_off": "Выключение…",
   "toggle.tooltip": "Включить или выключить переназначение кнопок",
   "status.daemon_missing": "Запуск фоновой службы…",
   "status.mice": "Мышь: {names}",

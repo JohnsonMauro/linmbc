@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "Włączone",
-  "toggle.off": "Wyłączone",
+  "state.on": "Zmiana przypisania włączona",
+  "state.off": "Zmiana przypisania wyłączona",
+  "toggle.turn_on": "Włącz",
+  "toggle.turn_off": "Wyłącz",
+  "toggle.turning_on": "Włączanie…",
+  "toggle.turning_off": "Wyłączanie…",
   "toggle.tooltip": "Włącza lub wyłącza zmianę przypisania przycisków",
   "status.daemon_missing": "Uruchamianie usługi w tle…",
   "status.mice": "Mysz: {names}",

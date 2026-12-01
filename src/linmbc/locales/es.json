@@ -1,7 +1,11 @@
 {
   "app.title": "LinMBC",
-  "toggle.on": "Activado",
-  "toggle.off": "Desactivado",
+  "state.on": "Reasignación activada",
+  "state.off": "Reasignación desactivada",
+  "toggle.turn_on": "Activar",
+  "toggle.turn_off": "Desactivar",
+  "toggle.turning_on": "Activando…",
+  "toggle.turning_off": "Desactivando…",
   "toggle.tooltip": "Activa o desactiva la reasignación de botones",
   "status.daemon_missing": "Iniciando el servicio en segundo plano…",
   "status.mice": "Ratón: {names}",

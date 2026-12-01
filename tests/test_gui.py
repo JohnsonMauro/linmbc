@@ -142,12 +142,43 @@ def test_status_shows_the_focused_title_as_plain_text(window):
     assert window.status.textFormat() == Qt.TextFormat.PlainText
 
 
-def test_toggle_follows_state_without_echo_and_sends_clicks(window):
+def test_state_and_action_are_shown_apart(window):
+    window.client.state_changed.emit(state(enabled=False))
+    assert window.state_label.text() == "Remapping is off"
+    assert window.toggle.text() == "Turn on"
     window.client.state_changed.emit(state(enabled=True))
-    assert window.toggle.isChecked() and window.toggle.text() == "On"
+    assert window.state_label.text() == "Remapping is on"
+    assert window.toggle.text() == "Turn off"
     assert window.client.calls == []
+
+
+def test_toggle_waits_for_the_daemon_so_a_second_click_cannot_undo_the_first(window):
+    window.client.state_changed.emit(state(enabled=False))
     window.toggle.click()
-    assert window.client.calls == [("set_enabled", False)]
+    assert window.client.calls == [("set_enabled", True)]
+    assert not window.toggle.isEnabled()
+    assert window.toggle.text() == "Turning on…"
+    window.toggle.click()  # ignored while the daemon has not answered
+    assert window.client.calls == [("set_enabled", True)]
+    window.client.state_changed.emit(state(enabled=False, window_class="kwrite"))
+    assert not window.toggle.isEnabled()  # an unrelated update is not the answer
+    assert window.state_label.text() == "Remapping is off"
+    window.client.state_changed.emit(state(enabled=True))
+    assert window.toggle.isEnabled()
+    assert window.toggle.text() == "Turn off"
+    assert window.state_label.text() == "Remapping is on"
+
+
+def test_toggle_is_released_on_error_or_timeout(window):
+    window.client.state_changed.emit(state(enabled=True))
+    window.toggle.click()
+    window.client.error.emit("no reply")
+    assert window.toggle.isEnabled() and window.toggle.text() == "Turn off"
+    window.toggle.click()
+    assert not window.toggle.isEnabled()
+    window._toggle_timed_out()  # the daemon never answered (e.g. it failed open)
+    assert window.toggle.isEnabled() and window.toggle.text() == "Turn off"
+    assert window.client.calls == [("set_enabled", False), ("set_enabled", False), ("refresh",)]
 
 
 # --- button rows ----------------------------------------------------------------
@@ -321,7 +352,8 @@ def test_active_profile_is_bold_in_the_list(window):
 def test_language_change_rebuilds_texts_and_is_saved(window, tmp_path):
     window.language.setCurrentIndex(window.language.findData("pt_BR"))
     window._language_chosen(0)
-    assert window.toggle.text() == "Desligado"
+    assert window.toggle.text() == "Ligar"
+    assert window.state_label.text() == "Remapeamento desligado"
     assert window.profiles.row_widget(DEFAULT_PROFILE).label.text() == "Padrão (fora dos jogos)"
     assert rows(window)[3][0] == "Lateral de trás"
     assert load_settings(tmp_path / "gui.toml").language == "pt_BR"

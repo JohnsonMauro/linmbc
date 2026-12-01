@@ -49,7 +49,7 @@ def test_resolve(setting, system, expected):
 def test_tr_formats_and_falls_back():
     i18n.set_language("pt_BR")
     try:
-        assert i18n.tr("toggle.on") == "Ligado"
+        assert i18n.tr("toggle.turn_on") == "Ligar"
         assert i18n.tr("mode.repeat", count=3) == "Repetir 3 vezes"
         assert i18n.tr("no.such.key") == "no.such.key"
     finally:
