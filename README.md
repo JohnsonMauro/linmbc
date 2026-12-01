@@ -8,7 +8,7 @@ for Windows.
 
 LinMBC is an independent project and is not affiliated with Highrez.
 
-> **Status:** alpha (0.1.0a2). Usable on KDE Plasma 6 (Wayland); tested on
+> **Status:** alpha (0.1.0a3). Usable on KDE Plasma 6 (Wayland); tested on
 > CachyOS with Last Epoch (Steam/Proton) and Diablo IV (Lutris). Expect rough
 > edges and please [report what breaks](https://github.com/JohnsonMauro/linmbc/issues).
 
@@ -82,7 +82,7 @@ systemctl --user enable --now linmbc.service
 ```
 
 Open **LinMBC** from the application menu (if the daemon is not running, the
-app starts it) and switch it **On**. The daemon remembers that choice.
+app starts it) and press **Turn on**. The daemon remembers that choice.
 
 To update, install the new release's package (or pull and run `makepkg -si`
 again), then `systemctl --user restart linmbc.service`.

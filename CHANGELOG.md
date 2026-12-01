@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0a3 — a clearer on/off switch
+
+- The main window shows the state ("Remapping is off") apart from the
+  button, which now names the action ("Turn on" / "Turn off"). The old
+  "On"/"Off" button showed the state and was easy to read as the action,
+  leaving remapping off.
+- Fix: clicking the switch twice while the service was starting (the first
+  "on" takes 2–3 s) turned remapping back off. The button now waits for the
+  service to confirm ("Turning on…").
+
 ## 0.1.0a2 — games that share a window class
 
 - Profiles also match the focused window's title, and a title match wins
