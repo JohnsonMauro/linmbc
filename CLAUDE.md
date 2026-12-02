@@ -16,15 +16,15 @@ reference them from tracked code.
 
 | Topic | Decision |
 |---|---|
-| Language | Python + `python-evdev` for the engine |
-| GUI | PySide6 (Qt), fits KDE |
+| Language | Moving to Rust (decided with the user 2026-12-01, branch `rust-port`): the daemon is Rust (`crates/`), same D-Bus API, TOML files, log and KWin script, so the Python GUI keeps working; the GUI follows (egui/eframe), then the Python code goes. Until then `src/linmbc/` (Python + `python-evdev`) holds the GUI and the old daemon |
+| GUI | PySide6 (Qt) today; egui/eframe in the Rust port (user, 2026-12-01) |
 | Profile switching | automatic by focused window: the daemon loads [`kwin/focus.js`](src/linmbc/kwin/focus.js) at runtime through `org.kde.KWin /Scripting` (no package install); it calls `SetActiveWindow(class, name, title)`, again when the focused window's title changes. Profile `match` entries are compared to class, name and whole title, any case; a title match wins over a class match (2026-10-08: Lutris/umu games without a umu id all get class `steam_app_default`, Battle.net launcher included); `title:<text>` compares the title only; else the `Default` profile. "Add profile" lists the windows focused since the daemon started (in memory, never logged) and fills the match: the title for `steam_app_default`, else the class. Manual override (tray / hotkey) later |
 | Actions | per button: keys + mode `hold` / `once` / `toggle` (loop until clicked again) / `repeat` N, delay fixed or random `[min, max]` ms (decided with the user 2026-10-07). Shift layers and sequences later |
 | Process model | daemon (systemd user service) separate from the GUI, so mappings survive the GUI closing |
 | Profiles | TOML, one file per application, in `~/.config/linmbc/profiles/`. Read with `tomllib`, written by a small own serializer (no dependency) |
-| GUI ↔ daemon | D-Bus session bus (also what the KWin script will call). Daemon: `dbus-python` + GLib main loop, no Qt (verified working 2026-10-07). GUI: QtDBus as a client only. API in [`src/linmbc/dbus_api.py`](src/linmbc/dbus_api.py) |
+| GUI ↔ daemon | D-Bus session bus (also what the KWin script will call). Rust daemon: zbus 6 (async only; the connection runs on zbus's helper thread, method calls reach the `poll(2)` main loop as commands and are answered through oneshots; signals go out with `zbus::block_on`). The Python daemon used `dbus-python` + GLib. GUI: QtDBus as a client only. API in [`src/linmbc/dbus_api.py`](src/linmbc/dbus_api.py) |
 | Failure policy | fail-open: unexpected error → release every grab and disable, so the mouse goes back to normal; unplugged mouse → dropped, re-grabbed when it returns (2 s rescan). A mouse with a button down is not grabbed until every button is up (retried at the rescan): the press already reached the compositor, and a grabbed release would leave the desktop with that button stuck (seen 2026-10-08 restarting the service mid-click) |
-| Dependencies | runtime from system packages (`python-evdev`, `pyside6`); dev tools (pytest, pytest-qt, ruff) in `.venv` created with `--system-site-packages` |
+| Dependencies | Python: runtime from system packages (`python-evdev`, `pyside6`); dev tools (pytest, pytest-qt, ruff) in `.venv` created with `--system-site-packages`. Rust: crates.io, `Cargo.lock` committed, toolchain pinned in `rust-toolchain.toml` (1.100.1, the Arch `rust` of 2026-12-01), `cargo deny` with a permissive licence list (`chrono` refused: RUSTSEC-2026-0543 unmaintained, `jiff` instead) |
 | Virtual output | two uinput devices: a mouse (buttons + rel axes) and a keyboard (all keys), so the compositor classifies each normally |
 | Device support | any evdev mouse (relative pointer + buttons). Every physical mouse is grabbed automatically — no device picker (user: "the other macro tool just knows the mouse", 2026-10-07). Several mice and hotplug handled |
 | Languages | GUI in en, pt-BR, es, fr, de, ru, pl, ja, ko, zh-CN: the set ≥4 of 7 ARPGs ship on Steam (store API, 2026-10-07). JSON catalogs in `src/linmbc/locales/`; machine-translated, native review pending. Picker shows SVG flags vendored from lipis/flag-icons v7.5.0 (MIT, `src/linmbc/flags/`); English = US flag |
@@ -85,8 +85,10 @@ reference them from tracked code.
 python3 -m venv --system-site-packages .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest            # tests, no device access needed
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
-.venv/bin/linmbc-daemon     # runs in the foreground; Ctrl+C releases every mouse
-.venv/bin/linmbc            # GUI; starts linmbc.service if installed, else spawns the checkout
+cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked && cargo deny --locked check
+cargo run --release -p linmbc_daemon   # foreground; Ctrl+C releases every mouse
+.venv/bin/linmbc            # GUI; starts linmbc.service if installed, else spawns the checkout's Python daemon
 cd packaging/arch && makepkg -si   # Arch package from the committed HEAD
 ```
 
@@ -95,6 +97,28 @@ With the package installed, the GUI starts the packaged daemon: stop
 `pkgver=` in the PKGBUILD; do not commit that change.
 
 ## Layout
+
+Rust (`crates/`, workspace with a virtual manifest):
+
+| Crate / module | Role |
+|---|---|
+| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions`, `profile`, `config`, `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes, ported from `tests/test_service.py`) |
+| `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop) |
+
+- Key names are python-evdev's, aliases included, so the daemon reads what the
+  Python GUI writes: `crates/linmbc_core/tools/gen_keys.py` generates
+  `keys_table.rs` (rustfmt skips it), and `tests/test_keys_table.py` fails
+  when it is stale.
+- zbus 6 `Builder::name()` requests the name with `ALLOW_REPLACEMENT |
+  REPLACE_EXISTING` by default: a second daemon took the name while the first
+  kept its grabs (seen 2026-12-01). Both are turned off.
+- The virtual devices use python-evdev's ids (USB 0001:0001), so KWin's
+  per-device settings keep applying after the switch. Creating them took under
+  a second in the Rust daemon (log, 2026-12-01; python-evdev waited ~2 s for the node).
+- The KWin script is compiled in and written to `$XDG_RUNTIME_DIR/linmbc/focus.js`
+  at start (KWin loads scripts from a path).
+
+Python (`src/linmbc/`):
 
 | Module | Role |
 |---|---|

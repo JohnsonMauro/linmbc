@@ -1,0 +1,20 @@
+[package]
+name = "linmbc_core"
+description = "LinMBC logic without device I/O: key names, remapping, timed actions, profiles, the daemon's policy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

@@ -17,7 +17,6 @@ dependencies = []
 dev = ["pytest", "pytest-qt", "ruff"]
 
 [project.scripts]
-linmbc-daemon = "linmbc.daemon:main"
 linmbc = "linmbc.gui.app:main"
 
 [tool.setuptools.packages.find]

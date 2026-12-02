@@ -1,0 +1,142 @@
+//! Daemon state that survives restarts: on/off and the profile used outside games.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use toml::{Table, Value};
+
+use crate::tomlw::{toml_str, write_atomic};
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Config {
+    pub enabled: bool,
+    /// Used when no game profile matches; "" = buttons unchanged.
+    pub default_profile: String,
+}
+
+fn home() -> PathBuf {
+    std::env::home_dir().unwrap_or_default()
+}
+
+fn xdg(var: &str, fallback: &[&str]) -> PathBuf {
+    match std::env::var_os(var) {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => fallback.iter().fold(home(), |path, part| path.join(part)),
+    }
+}
+
+/// `$XDG_CONFIG_HOME/linmbc`.
+pub fn config_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", &[".config"]).join("linmbc")
+}
+
+/// `$XDG_STATE_HOME/linmbc` (the log lives there).
+pub fn state_dir() -> PathBuf {
+    xdg("XDG_STATE_HOME", &[".local", "state"]).join("linmbc")
+}
+
+pub fn config_path() -> PathBuf {
+    config_dir().join("config.toml")
+}
+
+/// Any unreadable or ill-typed file yields the defaults (disabled = mouse untouched).
+pub fn load_config(path: &Path) -> Config {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Config::default();
+    };
+    let Ok(data) = text.parse::<Table>() else {
+        return Config::default();
+    };
+    let enabled = match data.get("enabled") {
+        None => false,
+        Some(Value::Boolean(on)) => *on,
+        Some(_) => return Config::default(),
+    };
+    let default_profile = match data.get("default_profile") {
+        None => String::new(),
+        Some(Value::String(name)) => name.clone(),
+        Some(_) => return Config::default(),
+    };
+    Config {
+        enabled,
+        default_profile,
+    }
+}
+
+pub fn save_config(config: &Config, path: &Path) -> io::Result<()> {
+    let text = format!(
+        "enabled = {}\ndefault_profile = {}\n",
+        config.enabled,
+        toml_str(&config.default_profile)
+    );
+    write_atomic(path, &text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(dir: &tempfile::TempDir, text: &str) -> PathBuf {
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            load_config(&dir.path().join("none.toml")),
+            Config::default()
+        );
+    }
+
+    #[test]
+    fn round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let config = Config {
+            enabled: true,
+            default_profile: "A \"q\"".into(),
+        };
+        save_config(&config, &path).unwrap();
+        assert_eq!(load_config(&path), config);
+    }
+
+    #[test]
+    fn written_like_the_python_daemon() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let config = Config {
+            enabled: false,
+            default_profile: "Default".into(),
+        };
+        save_config(&config, &path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "enabled = false\ndefault_profile = \"Default\"\n");
+    }
+
+    #[test]
+    fn corrupt_file_falls_back_to_disabled_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(load_config(&write(&dir, "enabled = ")), Config::default());
+    }
+
+    #[test]
+    fn wrong_types_fall_back_to_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(&dir, "enabled = \"yes\"\ndefault_profile = 3\n");
+        assert_eq!(load_config(&path), Config::default());
+    }
+
+    #[test]
+    fn keys_from_older_versions_are_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = "enabled = true\ndevices = [\"x\"]\nactive_profile = \"Last Epoch\"\n";
+        let expected = Config {
+            enabled: true,
+            ..Config::default()
+        };
+        assert_eq!(load_config(&write(&dir, text)), expected);
+    }
+}

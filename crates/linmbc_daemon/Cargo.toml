@@ -1,0 +1,29 @@
+[package]
+name = "linmbc_daemon"
+description = "linmbc-daemon: grabs the mice, applies the profile of the focused window, serves the GUI over D-Bus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "linmbc-daemon"
+path = "src/main.rs"
+
+[dependencies]
+linmbc_core.workspace = true
+jiff = "1.0.3"
+evdev = "0.13.2"
+rustix = { version = "1.1.6", features = ["event", "fs", "time"] }
+serde_json = "1.0.154"
+futures-channel = "0.3.34"
+signal-hook = "0.4.6"
+zbus = "6.6.0"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

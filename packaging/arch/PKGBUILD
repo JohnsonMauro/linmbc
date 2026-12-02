@@ -6,12 +6,14 @@ pkgname=linmbc
 pkgver=0.1.0a3
 pkgrel=1
 pkgdesc="Per-application mouse button remapping for Linux (Wayland first)"
-arch=(any)
+arch=(x86_64)
 url="https://github.com/JohnsonMauro/linmbc"
 license=(MIT)
-depends=(python python-evdev pyside6 python-dbus python-gobject systemd)
-makedepends=(git python-build python-installer python-setuptools python-wheel)
-checkdepends=(python-pytest python-pytest-qt)
+# linmbc-daemon is Rust (crates/); the GUI is still Python (PySide6, QtDBus).
+depends=(gcc-libs glibc python python-evdev pyside6 systemd)
+makedepends=(cargo git python-build python-installer python-setuptools python-wheel)
+# python-dbus/python-gobject: tests of the Python daemon, still in the tree
+checkdepends=(python-pytest python-pytest-qt python-dbus python-gobject)
 optdepends=('kwin: switch profiles automatically by the focused window (KDE Plasma)')
 install=linmbc.install
 source=("linmbc::git+file://${startdir}/../..")
@@ -24,19 +26,30 @@ pkgver() {
   printf '%s.r%s.g%s' "$base" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
+prepare() {
+  cd linmbc
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
 build() {
   cd linmbc
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p linmbc_daemon
   python -m build --wheel --no-isolation
 }
 
 check() {
   cd linmbc
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo test --frozen --workspace
   PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -q
 }
 
 package() {
   cd linmbc
   python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm755 target/release/linmbc-daemon "$pkgdir/usr/bin/linmbc-daemon"
   install -Dm644 packaging/udev/70-linmbc.rules "$pkgdir/usr/lib/udev/rules.d/70-linmbc.rules"
   install -Dm644 packaging/systemd/linmbc.service "$pkgdir/usr/lib/systemd/user/linmbc.service"
   install -Dm644 packaging/linmbc.desktop "$pkgdir/usr/share/applications/linmbc.desktop"
