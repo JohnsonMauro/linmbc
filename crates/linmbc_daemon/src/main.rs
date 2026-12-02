@@ -8,6 +8,7 @@
 mod bus;
 mod evdev_io;
 mod logger;
+mod shortcuts;
 mod tray;
 
 use std::cell::RefCell;
@@ -20,8 +21,10 @@ use std::sync::{OnceLock, mpsc};
 use std::time::Instant;
 
 use linmbc_core::config::{config_path, state_dir};
+use linmbc_core::i18n::{resolve, system_locale};
 use linmbc_core::profile::profiles_dir;
 use linmbc_core::service::{Events, Service};
+use linmbc_core::settings::{load_settings, settings_path};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
@@ -109,6 +112,43 @@ impl Daemonized {
             };
             self.tray.update(&self.connection, shown);
         }
+    }
+
+    /// `KWin` focus script, tray icon, global shortcuts: each one only logs when
+    /// the desktop lacks it. True when the `KWin` script is loaded (to unload).
+    fn join_desktop(&mut self, shortcut_mailbox: Mailbox) -> bool {
+        let connection = self.connection.clone();
+        let kwin = write_kwin_script()
+            .map_err(|e| {
+                format!("could not write the KWin script ({e}): automatic switching is off")
+            })
+            .and_then(|path| bus::load_kwin_script(&connection, &path));
+        let kwin_loaded = match kwin {
+            Ok(()) => {
+                self.log("KWin focus script loaded: profiles follow the focused window");
+                true
+            }
+            Err(message) => {
+                self.log(&message);
+                false
+            }
+        };
+        self.notify(); // the tray's first state, before the icon is shown
+        match tray::register(&connection) {
+            Ok(()) => self.log("tray icon shown"),
+            Err(message) => self.log(&message),
+        }
+        tray::keep_registered(connection.clone());
+        let language = resolve(&load_settings(&settings_path()).language, &system_locale());
+        match shortcuts::start(connection, shortcut_mailbox, &language) {
+            Ok(()) => {
+                self.log(
+                    "global shortcuts registered (keys: System Settings > Shortcuts > LinMBC)",
+                );
+            }
+            Err(message) => self.log(&message),
+        }
+        kwin_loaded
     }
 
     /// Runs one D-Bus call; true when it asked the daemon to quit.
@@ -289,6 +329,7 @@ fn main() -> ExitCode {
 
     let (command_tx, command_rx) = mpsc::channel();
     let mailbox = Mailbox::new(command_tx, wake_tx);
+    let shortcut_mailbox = mailbox.clone();
     let tray = Tray::new();
     let (tray_item, tray_menu) = tray.objects(&mailbox);
     let built = zbus::block_on(
@@ -339,26 +380,7 @@ fn main() -> ExitCode {
 
     daemon.log(&format!("linmbc-daemon started (log: {})", daemon.log_path));
     daemon.service.start();
-    let kwin = write_kwin_script()
-        .map_err(|e| format!("could not write the KWin script ({e}): automatic switching is off"))
-        .and_then(|path| bus::load_kwin_script(&connection, &path));
-    let kwin_loaded = match kwin {
-        Ok(()) => {
-            daemon.log("KWin focus script loaded: profiles follow the focused window");
-            true
-        }
-        Err(message) => {
-            daemon.log(&message);
-            false
-        }
-    };
-
-    daemon.notify(); // the tray's first state, before the icon is shown
-    match tray::register(&connection) {
-        Ok(()) => daemon.log("tray icon shown"),
-        Err(message) => daemon.log(&message),
-    }
-    tray::keep_registered(connection.clone());
+    let kwin_loaded = daemon.join_desktop(shortcut_mailbox);
 
     let outcome = daemon.run(&command_rx, &wake_rx, &stop);
 
