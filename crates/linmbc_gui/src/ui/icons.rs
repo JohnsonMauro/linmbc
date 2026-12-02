@@ -47,14 +47,22 @@ fn area(code: Code) -> Option<([f32; 4], CornerRadius)> {
     })
 }
 
+/// Fill of the lit button: the theme's text-on-selection colour. The selection
+/// background (what the Qt version used) is 2.3:1 on the dark panel and 1.6:1 on
+/// the light one, below the 3:1 a meaningful graphic needs.
+fn lit_color(visuals: &egui::Visuals) -> egui::Color32 {
+    visuals.selection.stroke.color
+}
+
 fn to_screen(rect: Rect, [x, y, w, h]: [f32; 4]) -> Rect {
     let scale = rect.width() / GRID;
     Rect::from_min_size(rect.min + Vec2::new(x, y) * scale, Vec2::new(w, h) * scale)
 }
 
 /// Paint the mouse with `lit` highlighted, in a square of `size` points.
+/// Senses clicks so a double click on the icon can open the button's mapping.
 pub fn mouse_icon(ui: &mut egui::Ui, lit: Code, size: f32) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     if !ui.is_rect_visible(rect) {
         return response;
     }
@@ -63,7 +71,7 @@ pub fn mouse_icon(ui: &mut egui::Ui, lit: Code, size: f32) -> egui::Response {
         (size / GRID).max(1.0),
         visuals.text_color().gamma_multiply(0.7),
     );
-    let accent = visuals.selection.bg_fill;
+    let accent = lit_color(visuals);
     let painter = ui.painter_at(rect);
     let scale = rect.width() / GRID;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -117,6 +125,36 @@ mod tests {
             );
         }
         assert!(area(0x100).is_none());
+    }
+
+    /// WCAG 2.x contrast ratio between two opaque colours.
+    fn contrast(a: egui::Color32, b: egui::Color32) -> f32 {
+        let luminance = |c: egui::Color32| {
+            let channel = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.039_28 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+        };
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn lit_button_stands_out_from_the_panel_in_both_themes() {
+        // WCAG 1.4.11: a graphical part that carries meaning needs 3:1.
+        for visuals in [egui::Visuals::dark(), egui::Visuals::light()] {
+            let ratio = contrast(lit_color(&visuals), visuals.panel_fill);
+            assert!(
+                ratio >= 3.0,
+                "dark_mode={} ratio={ratio}",
+                visuals.dark_mode
+            );
+        }
     }
 
     #[test]

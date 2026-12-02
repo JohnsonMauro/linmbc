@@ -4,11 +4,12 @@ pub mod game;
 pub mod icons;
 pub mod mapping;
 pub mod model;
+pub mod profiles;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use linmbc_core::keys::Code;
 use linmbc_core::profile::{Action, Profile};
 
@@ -242,50 +243,15 @@ impl LinmbcApp {
             .model
             .profile_names(&self.store, &self.settings.profile_order);
         let active = self.model.state.active_profile.clone();
-        let mut moved: Option<(String, String)> = None;
-        let mut remove = None;
-        egui::ScrollArea::vertical()
+        let outcome = egui::ScrollArea::vertical()
             .id_salt("profiles")
             .show(ui, |ui| {
-                for name in &names {
-                    let label = display_name(name);
-                    let text = if *name == active {
-                        RichText::new(label).strong()
-                    } else {
-                        RichText::new(label)
-                    };
-                    let row = ui.horizontal(|ui| {
-                        let selected = self.model.selected == *name;
-                        let pick = if name == DEFAULT_PROFILE {
-                            ui.add(egui::Button::selectable(selected, text))
-                        } else {
-                            let id = egui::Id::unique(("profile-drag", name.as_str()));
-                            ui.dnd_drag_source(id, name.clone(), |ui| {
-                                ui.add(egui::Button::selectable(selected, text))
-                            })
-                            .inner
-                        };
-                        if pick.clicked() {
-                            name.clone_into(&mut self.model.selected);
-                        }
-                        if name != DEFAULT_PROFILE {
-                            let trash = ui
-                                .add(egui::Button::new(
-                                    RichText::new("🗑").color(Color32::from_rgb(0xe0, 0x6c, 0x75)),
-                                ))
-                                .on_hover_text(tr("profiles.remove"));
-                            if trash.clicked() {
-                                remove = Some(name.clone());
-                            }
-                        }
-                    });
-                    if name != DEFAULT_PROFILE
-                        && let Some(dragged) = row.response.dnd_release_payload::<String>()
-                    {
-                        moved = Some(((*dragged).clone(), name.clone()));
-                    }
-                }
-            });
+                profiles::profile_list(ui, &names, &self.model.selected, &active, DEFAULT_PROFILE)
+            })
+            .inner;
+        if let Some(name) = outcome.picked {
+            self.model.selected = name;
+        }
         if names.len() > 2 {
             ui.weak(tr("profiles.drag_hint"));
         }
@@ -295,10 +261,10 @@ impl LinmbcApp {
                 game::GameForm::new((self.games)(), &taken, &self.model.state.recent_windows);
             self.dialog = Some(Dialog::Game(form));
         }
-        if let Some((from, to)) = moved {
+        if let Some((from, to)) = outcome.moved {
             self.move_profile(&from, &to);
         }
-        if let Some(name) = remove {
+        if let Some(name) = outcome.remove {
             self.dialog = Some(Dialog::Remove(name));
         }
     }
@@ -356,27 +322,34 @@ impl LinmbcApp {
             .id_salt("buttons")
             .show(ui, |ui| {
                 egui::Grid::new("buttons-grid")
-                    .num_columns(6)
+                    .num_columns(7)
                     .striped(true)
                     .spacing([14.0, 6.0])
                     .show(ui, |ui| {
-                        for column in ["button", "keys", "mode", "delay"] {
-                            ui.label(RichText::new(tr(&format!("mapping.col_{column}"))).strong());
+                        // The icon and the name are separate cells: the grid centres
+                        // each cell in the row, but a nested `horizontal` is laid out
+                        // at the default row height and its 32 pt icon hung below.
+                        for column in ["button", "", "keys", "mode", "delay"] {
+                            if column.is_empty() {
+                                ui.label("");
+                            } else {
+                                let title = tr(&format!("mapping.col_{column}"));
+                                ui.label(RichText::new(title).strong());
+                            }
                         }
                         ui.end_row();
                         for code in codes {
                             let action = profile.buttons.get(&code);
                             let allowed = self.model.can_configure(code);
                             let name = mapping::button_label(code);
-                            let row = ui.horizontal(|ui| {
-                                icons::mouse_icon(ui, code, ROW_ICON);
-                                let text = if action.is_some() {
-                                    RichText::new(name).strong()
-                                } else {
-                                    RichText::new(name)
-                                };
-                                ui.label(text)
-                            });
+                            let icon = icons::mouse_icon(ui, code, ROW_ICON);
+                            let text = if action.is_some() {
+                                RichText::new(name).strong()
+                            } else {
+                                RichText::new(name)
+                            };
+                            let label = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+                            let double_clicked = icon.double_clicked() || label.double_clicked();
                             let cells = action.map_or_else(
                                 || [tr("mapping.none"), String::new(), String::new()],
                                 |a| [format_keys(&a.keys), describe_mode(a), describe_delay(a)],
@@ -391,7 +364,7 @@ impl LinmbcApp {
                             let x = ui
                                 .add_enabled(action.is_some(), egui::Button::new("✕"))
                                 .on_hover_text(tr("mapping.clear"));
-                            if gear.clicked() || (allowed && row.response.double_clicked()) {
+                            if gear.clicked() || (allowed && double_clicked) {
                                 configure = Some(code);
                             }
                             if x.clicked() {
