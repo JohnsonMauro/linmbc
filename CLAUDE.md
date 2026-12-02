@@ -186,8 +186,10 @@ GUI facts (verified 2026-10-07, KDE Plasma Wayland, PySide6 6.11.2):
    window reports `steam_app_899770` and remapped keys reach the game.
 4. **GUI + tray.**
 5. **Packaging:** Arch package done (2026-10-07): udev rule, systemd user
-   service, .desktop, icon, licences; `makepkg` + `check()` verified in a
-   scratch clone. Not yet: installing it with pacman and a login with the
-   service enabled; packages for other distros.
+   service, .desktop, icon, licences. Installed with pacman and started at
+   login (KWin script loaded). Other distros not packaged yet.
+6. **Rust port** (branch `rust-port`, 2026-12-01): R1 daemon in Rust — done,
+   packaged and verified in a game; R2 egui GUI — window running, dialogs not
+   yet exercised by hand; R3 remove Python — not started.
 
 Detailed roadmap: `../linmbc.local-context/roadmap/roadmap.md`.
