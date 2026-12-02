@@ -80,5 +80,14 @@
   "dialog.keys_help": "<b>Co można wpisać</b><br>• Jeden klawisz: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Klawisze wciśnięte razem: <code>er</code> lub <code>E+R</code><br>• Z modyfikatorami: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nazwy klawiszy (po angielsku): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Nazwa ma pierwszeństwo przed literami: <code>end</code> to klawisz End; dla liter wpisz <code>E+N+D</code>.<br>• Jeden po drugim: <code>1, 2, 3</code> (opóźnienie to czas między nimi). <b>Nagraj</b> po przecinku dodaje krok.<br>• Albo kliknij <b>Nagraj</b> i naciśnij klawisze.<br>Nazwy oznaczają fizyczne klawisze (układ US); twój układ klawiatury nadal obowiązuje.",
   "dialog.ok": "OK",
   "dialog.cancel": "Anuluj",
-  "dialog.delay_hint_steps": "Czas między jednym krokiem a następnym."
+  "dialog.delay_hint_steps": "Czas między jednym krokiem a następnym.",
+  "lock.label": "Profil",
+  "lock.auto": "Automatycznie (według okna)",
+  "lock.tooltip": "Używaj jednego profilu niezależnie od aktywnego okna. Także w menu w zasobniku.",
+  "status.locked": "Profil zablokowany: {profile}",
+  "tray.remapping": "Przemapowanie",
+  "tray.open": "Otwórz LinMBC",
+  "tray.quit": "Zakończ (mysz wraca do normalnego działania)",
+  "shortcut.toggle": "Włącz lub wyłącz przemapowanie",
+  "shortcut.next_profile": "Następny profil (potem automatycznie)"
 }

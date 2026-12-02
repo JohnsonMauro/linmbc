@@ -80,5 +80,14 @@
   "dialog.keys_help": "<b>O que dá para digitar</b><br>• Uma tecla: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Teclas apertadas juntas: <code>er</code> ou <code>E+R</code><br>• Com modificadores: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nomes de teclas (em inglês): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• O nome vale mais que as letras: <code>end</code> é a tecla End; para as letras, digite <code>E+N+D</code>.<br>• Uma depois da outra: <code>1, 2, 3</code> (o atraso é o tempo entre elas). <b>Gravar</b> depois de uma vírgula adiciona um passo.<br>• Ou clique em <b>Gravar</b> e aperte as teclas.<br>Os nomes são teclas físicas (layout US); o layout do seu teclado continua valendo.",
   "dialog.ok": "OK",
   "dialog.cancel": "Cancelar",
-  "dialog.delay_hint_steps": "Tempo entre um passo e o próximo."
+  "dialog.delay_hint_steps": "Tempo entre um passo e o próximo.",
+  "lock.label": "Perfil",
+  "lock.auto": "Automático (pela janela)",
+  "lock.tooltip": "Usar um perfil qualquer que seja a janela em foco. Também no menu da bandeja.",
+  "status.locked": "Perfil travado: {profile}",
+  "tray.remapping": "Remapeamento",
+  "tray.open": "Abrir o LinMBC",
+  "tray.quit": "Sair (o mouse volta ao normal)",
+  "shortcut.toggle": "Ligar ou desligar o remapeamento",
+  "shortcut.next_profile": "Próximo perfil (depois automático)"
 }

@@ -39,6 +39,9 @@ pub enum Command {
     GetState(oneshot::Sender<String>),
     SetEnabled(bool, oneshot::Sender<()>),
     SetDefaultProfile(String, oneshot::Sender<Result<(), String>>),
+    /// "" = automatic (by window).
+    SetProfileLock(String, oneshot::Sender<Result<(), String>>),
+    NextProfile(oneshot::Sender<()>),
     SetActiveWindow {
         class: String,
         name: String,
@@ -104,6 +107,18 @@ impl Daemon {
         self.ask(|done| Command::SetDefaultProfile(name, done))
             .await?
             .map_err(DaemonError::Invalid)
+    }
+
+    /// Use one profile whatever window has the focus; "" = automatic (by window).
+    async fn set_profile_lock(&self, name: String) -> Result<(), DaemonError> {
+        self.ask(|done| Command::SetProfileLock(name, done))
+            .await?
+            .map_err(DaemonError::Invalid)
+    }
+
+    /// Lock the next profile; after the last one, back to automatic.
+    async fn next_profile(&self) -> Result<(), DaemonError> {
+        self.ask(Command::NextProfile).await
     }
 
     /// Called by the `KWin` script: window class, resource name, title.

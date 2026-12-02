@@ -80,5 +80,14 @@
   "dialog.keys_help": "<b>Was man eingeben kann</b><br>• Eine Taste: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Gleichzeitig gedrückte Tasten: <code>er</code> oder <code>E+R</code><br>• Mit Modifikatoren: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Tastennamen (englisch): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Ein Name hat Vorrang vor seinen Buchstaben: <code>end</code> ist die Ende-Taste; für die Buchstaben <code>E+N+D</code> eingeben.<br>• Nacheinander: <code>1, 2, 3</code> (die Verzögerung ist die Zeit dazwischen). <b>Aufnehmen</b> nach einem Komma fügt einen Schritt hinzu.<br>• Oder <b>Aufnehmen</b> klicken und die Tasten drücken.<br>Die Namen bezeichnen physische Tasten (US-Layout); Ihr Tastaturlayout gilt weiterhin.",
   "dialog.ok": "OK",
   "dialog.cancel": "Abbrechen",
-  "dialog.delay_hint_steps": "Zeit zwischen einem Schritt und dem nächsten."
+  "dialog.delay_hint_steps": "Zeit zwischen einem Schritt und dem nächsten.",
+  "lock.label": "Profil",
+  "lock.auto": "Automatisch (nach Fenster)",
+  "lock.tooltip": "Ein Profil verwenden, egal welches Fenster den Fokus hat. Auch im Menü des Systemabschnitts.",
+  "status.locked": "Profil festgelegt: {profile}",
+  "tray.remapping": "Neubelegung",
+  "tray.open": "LinMBC öffnen",
+  "tray.quit": "Beenden (die Maus verhält sich wieder normal)",
+  "shortcut.toggle": "Neubelegung ein- oder ausschalten",
+  "shortcut.next_profile": "Nächstes Profil (danach automatisch)"
 }

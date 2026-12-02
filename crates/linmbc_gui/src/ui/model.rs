@@ -206,7 +206,35 @@ impl Model {
                 &[("window", &window.join(" — ")), ("profile", &profile)],
             ));
         }
+        if !self.state.locked_profile.is_empty() {
+            let profile = display_name(&self.state.locked_profile);
+            lines.push(tr_with("status.locked", &[("profile", &profile)]));
+        }
         lines
+    }
+
+    /// `(name, label)` for the profile lock: automatic ("") first, then the
+    /// daemon's profiles.
+    pub fn lock_choices(&self) -> Vec<(String, String)> {
+        let mut choices = vec![(String::new(), tr("lock.auto"))];
+        choices.extend(
+            self.state
+                .profiles
+                .iter()
+                .map(|p| (p.name.clone(), display_name(&p.name))),
+        );
+        choices
+    }
+
+    pub fn lock_text(&self) -> String {
+        match self.state.locked_profile.as_str() {
+            "" => tr("lock.auto"),
+            name => display_name(name),
+        }
+    }
+
+    pub fn set_lock(&mut self, name: &str) {
+        self.outbox.push(Request::SetProfileLock(name.to_owned()));
     }
 
     /// Default first, then the game profiles in the saved order.
@@ -297,6 +325,42 @@ mod tests {
             (model.state_text(), model.toggle_text()),
             ("Remapping is on".into(), "Turn off".into())
         );
+    }
+
+    #[test]
+    fn a_locked_profile_is_shown_and_offered_with_automatic_first() {
+        let (_dir, store) = store();
+        let mut model = up();
+        model.apply(
+            Event::State(DaemonState {
+                locked_profile: "Diablo4".into(),
+                active_profile: "Diablo4".into(),
+                window_class: "konsole".into(),
+                profiles: ["Default", "Diablo4", "Last Epoch"]
+                    .map(|name| crate::client::ProfileSummary {
+                        name: name.into(),
+                        ..Default::default()
+                    })
+                    .to_vec(),
+                ..DaemonState::default()
+            }),
+            &store,
+        );
+        assert!(
+            model
+                .status_lines()
+                .contains(&"Profile locked: Diablo4".to_owned())
+        );
+        let choices = model.lock_choices();
+        assert_eq!(
+            choices[0],
+            (String::new(), "Automatic (by window)".to_owned())
+        );
+        assert_eq!(choices[1].0, "Default");
+        assert_eq!(choices.len(), 4);
+        assert_eq!(model.lock_text(), "Diablo4");
+        model.set_lock("");
+        assert_eq!(model.outbox, vec![Request::SetProfileLock(String::new())]);
     }
 
     #[test]

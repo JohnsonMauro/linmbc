@@ -1,5 +1,7 @@
-//! Daemon state that survives restarts: on/off and the profile used outside games.
+//! Daemon state that survives restarts: on/off, the profile used outside games and
+//! the profile locked by hand (tray, shortcut, window).
 
+use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +14,8 @@ pub struct Config {
     pub enabled: bool,
     /// Used when no game profile matches; "" = buttons unchanged.
     pub default_profile: String,
+    /// Used whatever window has the focus; "" = automatic (by window).
+    pub locked_profile: String,
 }
 
 /// `$HOME` (empty if unset).
@@ -60,18 +64,31 @@ pub fn load_config(path: &Path) -> Config {
         Some(Value::String(name)) => name.clone(),
         Some(_) => return Config::default(),
     };
+    let locked_profile = match data.get("locked_profile") {
+        None => String::new(),
+        Some(Value::String(name)) => name.clone(),
+        Some(_) => return Config::default(),
+    };
     Config {
         enabled,
         default_profile,
+        locked_profile,
     }
 }
 
 pub fn save_config(config: &Config, path: &Path) -> io::Result<()> {
-    let text = format!(
+    let mut text = format!(
         "enabled = {}\ndefault_profile = {}\n",
         config.enabled,
         toml_str(&config.default_profile)
     );
+    if !config.locked_profile.is_empty() {
+        let _ = writeln!(
+            text,
+            "locked_profile = {}",
+            toml_str(&config.locked_profile)
+        );
+    }
     write_atomic(path, &text)
 }
 
@@ -101,6 +118,7 @@ mod tests {
         let config = Config {
             enabled: true,
             default_profile: "A \"q\"".into(),
+            locked_profile: "Last Epoch".into(),
         };
         save_config(&config, &path).unwrap();
         assert_eq!(load_config(&path), config);
@@ -113,6 +131,7 @@ mod tests {
         let config = Config {
             enabled: false,
             default_profile: "Default".into(),
+            ..Config::default()
         };
         save_config(&config, &path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();

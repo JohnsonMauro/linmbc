@@ -24,6 +24,7 @@ trait Daemon {
     fn get_state(&self) -> zbus::Result<String>;
     fn set_enabled(&self, enabled: bool) -> zbus::Result<()>;
     fn set_default_profile(&self, name: &str) -> zbus::Result<()>;
+    fn set_profile_lock(&self, name: &str) -> zbus::Result<()>;
     fn reload_profiles(&self) -> zbus::Result<()>;
     #[zbus(signal)]
     fn state_changed(&self, state: String) -> zbus::Result<()>;
@@ -55,6 +56,8 @@ pub struct ProfileSummary {
 pub struct DaemonState {
     pub enabled: bool,
     pub default_profile: String,
+    /// "" = automatic (by window).
+    pub locked_profile: String,
     pub active_profile: String,
     pub window_class: String,
     pub window_title: String,
@@ -77,6 +80,8 @@ pub enum Request {
     Refresh,
     SetEnabled(bool),
     SetDefaultProfile(String),
+    /// "" = automatic (by window).
+    SetProfileLock(String),
     ReloadProfiles,
     StartDaemon,
 }
@@ -244,6 +249,7 @@ async fn handle(daemon: &DaemonProxy<'_>, request: Request, send: &impl Fn(Event
         }
         Request::SetEnabled(enabled) => daemon.set_enabled(enabled).await,
         Request::SetDefaultProfile(name) => daemon.set_default_profile(&name).await,
+        Request::SetProfileLock(name) => daemon.set_profile_lock(&name).await,
         Request::ReloadProfiles => daemon.reload_profiles().await,
         Request::StartDaemon => {
             if !start_daemon() {

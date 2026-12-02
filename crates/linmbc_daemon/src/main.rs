@@ -114,6 +114,16 @@ impl Daemonized {
                 self.notify();
                 let _ = done.send(result);
             }
+            Command::SetProfileLock(name, done) => {
+                let result = self.service.set_locked_profile(&name);
+                self.notify();
+                let _ = done.send(result);
+            }
+            Command::NextProfile(done) => {
+                self.service.next_profile();
+                self.notify();
+                let _ = done.send(());
+            }
             Command::SetActiveWindow {
                 class,
                 name,

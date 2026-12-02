@@ -80,5 +80,14 @@
   "dialog.keys_help": "<b>Ce que vous pouvez saisir</b><br>• Une touche : <code>E</code>, <code>F1</code>, <code>Space</code><br>• Touches appuyées ensemble : <code>er</code> ou <code>E+R</code><br>• Avec modificateurs : <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Noms de touches (en anglais) : Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Un nom l’emporte sur ses lettres : <code>end</code> est la touche Fin ; pour les lettres, tapez <code>E+N+D</code>.<br>• L’une après l’autre : <code>1, 2, 3</code> (le délai est le temps entre elles). <b>Enregistrer</b> après une virgule ajoute une étape.<br>• Ou cliquez sur <b>Enregistrer</b> et appuyez sur les touches.<br>Les noms désignent des touches physiques (disposition US) ; votre disposition de clavier s’applique toujours.",
   "dialog.ok": "OK",
   "dialog.cancel": "Annuler",
-  "dialog.delay_hint_steps": "Temps entre une étape et la suivante."
+  "dialog.delay_hint_steps": "Temps entre une étape et la suivante.",
+  "lock.label": "Profil",
+  "lock.auto": "Automatique (selon la fenêtre)",
+  "lock.tooltip": "Utiliser un profil quelle que soit la fenêtre active. Aussi dans le menu de la zone de notification.",
+  "status.locked": "Profil verrouillé : {profile}",
+  "tray.remapping": "Réaffectation",
+  "tray.open": "Ouvrir LinMBC",
+  "tray.quit": "Quitter (la souris redevient normale)",
+  "shortcut.toggle": "Activer ou désactiver la réaffectation",
+  "shortcut.next_profile": "Profil suivant (puis automatique)"
 }

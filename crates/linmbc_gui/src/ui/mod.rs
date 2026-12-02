@@ -186,6 +186,7 @@ impl LinmbcApp {
             if response.clicked() {
                 self.model.toggle_clicked(Instant::now());
             }
+            self.lock_picker(ui);
             ui.vertical(|ui| {
                 for line in self.model.status_lines() {
                     ui.label(line);
@@ -196,6 +197,27 @@ impl LinmbcApp {
                 ui.label(tr("language.label"));
             });
         });
+    }
+
+    /// Profile used whatever window has the focus (the tray menu offers the same).
+    fn lock_picker(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        ui.label(tr("lock.label"));
+        egui::ComboBox::from_id_salt("lock")
+            .selected_text(self.model.lock_text())
+            .show_ui(ui, |ui| {
+                for (name, label) in self.model.lock_choices() {
+                    let current = name == self.model.state.locked_profile;
+                    if ui.selectable_label(current, label).clicked() {
+                        chosen = Some(name);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr("lock.tooltip"));
+        if let Some(name) = chosen {
+            self.model.set_lock(&name);
+        }
     }
 
     fn language_picker(&mut self, ui: &mut egui::Ui) {

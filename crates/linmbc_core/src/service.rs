@@ -105,6 +105,8 @@ pub struct ProfileSummary {
 pub struct State {
     pub enabled: bool,
     pub default_profile: String,
+    /// "" = automatic (by window).
+    pub locked_profile: String,
     pub active_profile: String,
     pub window_class: String,
     pub window_title: String,
@@ -217,6 +219,46 @@ impl<D: Devices, E: Events> Service<D, E> {
         self.events.log(&format!("default profile: {shown}"));
         self.choose_profile(false);
         Ok(())
+    }
+
+    /// Use `name` whatever window has the focus ("" = back to automatic). Kept
+    /// across restarts; the only way to switch profile without `KWin`.
+    pub fn set_locked_profile(&mut self, name: &str) -> Result<(), String> {
+        if !name.is_empty() && !self.profiles.iter().any(|p| p.name == name) {
+            return Err(format!("unknown profile: {}", py_repr(name)));
+        }
+        self.update_config(Config {
+            locked_profile: name.to_owned(),
+            ..self.config.clone()
+        });
+        self.events.log(&if name.is_empty() {
+            "profile: automatic (by window)".to_owned()
+        } else {
+            format!("profile locked: {name}")
+        });
+        self.choose_profile(false);
+        Ok(())
+    }
+
+    /// Lock the next profile (in the daemon's order); after the last, automatic.
+    pub fn next_profile(&mut self) {
+        let names: Vec<String> = self.profiles.iter().map(|p| p.name.clone()).collect();
+        let next = match names.iter().position(|n| n == self.locked()) {
+            None => names.first().cloned().unwrap_or_default(),
+            Some(i) => names.get(i + 1).cloned().unwrap_or_default(),
+        };
+        // every name comes from the loaded profiles, so this cannot fail
+        let _ = self.set_locked_profile(&next);
+    }
+
+    /// The lock in effect: the configured one if that profile still exists.
+    fn locked(&self) -> &str {
+        let name = self.config.locked_profile.as_str();
+        if self.profiles.iter().any(|p| p.name == name) {
+            name
+        } else {
+            ""
+        }
     }
 
     /// Called by the `KWin` script when another window gets focus or its title changes.
@@ -348,6 +390,7 @@ impl<D: Devices, E: Events> Service<D, E> {
         State {
             enabled: self.config.enabled,
             default_profile: self.config.default_profile.clone(),
+            locked_profile: self.locked().to_owned(),
             active_profile: self.active.clone(),
             window_class: self.window.class.clone(),
             window_title: self.window.title.clone(),
@@ -425,6 +468,10 @@ impl<D: Devices, E: Events> Service<D, E> {
     }
 
     fn profile_for_window(&self) -> String {
+        let locked = self.locked();
+        if !locked.is_empty() {
+            return locked.to_owned();
+        }
         let names: HashSet<String> = [&self.window.class, &self.window.name]
             .into_iter()
             .filter(|n| !n.is_empty())

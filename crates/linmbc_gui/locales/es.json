@@ -80,5 +80,14 @@
   "dialog.keys_help": "<b>Qué puedes escribir</b><br>• Una tecla: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Teclas pulsadas a la vez: <code>er</code> o <code>E+R</code><br>• Con modificadores: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nombres de teclas (en inglés): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• El nombre tiene prioridad sobre las letras: <code>end</code> es la tecla Fin; para las letras escribe <code>E+N+D</code>.<br>• Una tras otra: <code>1, 2, 3</code> (el retraso es el tiempo entre ellas). <b>Grabar</b> después de una coma añade un paso.<br>• O pulsa <b>Grabar</b> y presiona las teclas.<br>Los nombres son teclas físicas (distribución US); tu distribución de teclado se sigue aplicando.",
   "dialog.ok": "Aceptar",
   "dialog.cancel": "Cancelar",
-  "dialog.delay_hint_steps": "Tiempo entre un paso y el siguiente."
+  "dialog.delay_hint_steps": "Tiempo entre un paso y el siguiente.",
+  "lock.label": "Perfil",
+  "lock.auto": "Automático (por ventana)",
+  "lock.tooltip": "Usar un perfil sea cual sea la ventana enfocada. También en el menú de la bandeja.",
+  "status.locked": "Perfil fijado: {profile}",
+  "tray.remapping": "Reasignación",
+  "tray.open": "Abrir LinMBC",
+  "tray.quit": "Salir (el ratón vuelve a la normalidad)",
+  "shortcut.toggle": "Activar o desactivar la reasignación",
+  "shortcut.next_profile": "Siguiente perfil (luego automático)"
 }

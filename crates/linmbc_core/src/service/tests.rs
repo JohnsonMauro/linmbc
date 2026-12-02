@@ -352,7 +352,8 @@ fn state_is_persisted_and_restored() {
         saved,
         Config {
             enabled: true,
-            default_profile: "Desktop".into()
+            default_profile: "Desktop".into(),
+            ..Config::default()
         }
     );
 
@@ -755,6 +756,7 @@ fn state_json_has_the_python_daemon_keys() {
         "profiles",
         "mice",
         "buttons",
+        "locked_profile", // added in the Rust port (tray / manual switch)
     ];
     let mut keys_sorted = keys.clone();
     keys_sorted.sort_unstable();
@@ -878,4 +880,59 @@ fn mouse_function_of_a_keyboard_is_grabbed_but_not_shown() {
             "BTN_EXTRA"
         ]
     );
+}
+
+fn locking_harness(dir: &tempfile::TempDir) -> Harness {
+    let mut h = Harness::new(dir, vec![wl()]);
+    h.add_hold("Desktop", &[], KEY_9);
+    h.add_hold("Diablo4", &["Diablo IV"], KEY_2);
+    h.add_hold("Last Epoch", &["steam_app_899770"], KEY_1);
+    h.service.reload_profiles();
+    h.service.set_default_profile("Desktop").unwrap();
+    h.service.set_enabled(true);
+    h
+}
+
+#[test]
+fn a_locked_profile_wins_over_the_focused_window_until_unlocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = locking_harness(&dir);
+    h.service.set_locked_profile("Last Epoch").unwrap();
+    assert_eq!(h.active(), "Last Epoch");
+    assert_eq!(h.side_output(), vec![(KEY_1, 1)]);
+    h.window("steam_app_default", "", "Diablo IV");
+    assert_eq!(h.active(), "Last Epoch");
+    assert_eq!(h.service.state().locked_profile, "Last Epoch");
+    h.service.set_locked_profile("").unwrap();
+    assert_eq!(h.active(), "Diablo4");
+    assert!(h.service.set_locked_profile("Nope").is_err());
+    assert_eq!(h.service.state().locked_profile, "");
+}
+
+#[test]
+fn the_lock_survives_a_restart_and_a_deleted_profile_falls_back_to_automatic() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = locking_harness(&dir);
+    h.service.set_locked_profile("Diablo4").unwrap();
+    drop(h);
+    let mut h = Harness::new(&dir, vec![wl()]);
+    h.service.start();
+    assert_eq!(h.active(), "Diablo4");
+    std::fs::remove_file(h.profiles.join("diablo4.toml")).unwrap();
+    h.service.reload_profiles();
+    assert_eq!(h.active(), "Desktop");
+}
+
+#[test]
+fn next_profile_locks_each_profile_in_turn_then_goes_back_to_automatic() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = locking_harness(&dir);
+    h.window("steam_app_899770", "", "");
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        h.service.next_profile();
+        seen.push(h.service.state().locked_profile);
+    }
+    assert_eq!(seen, vec!["Desktop", "Diablo4", "Last Epoch", ""]);
+    assert_eq!(h.active(), "Last Epoch"); // automatic again: the focused game
 }
