@@ -112,9 +112,9 @@ Workspace in `crates/` (virtual manifest):
 
 | Crate / module | Role |
 |---|---|
-| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions`, `profile`, `config`, `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes) |
-| `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop); `kwin/focus.js` compiled in |
-| `linmbc_gui` | egui/eframe 0.37 window, bin `linmbc`: `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, rows — tested without a window), `ui/profiles` (the list; pointer tests on a headless `egui::Context`), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus `keynames`, `i18n` (`locales/`, `flags/` compiled in), `settings` (gui.toml), `store`, `games`, `capture`; `icons/linmbc.svg` is the app icon |
+| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions` (sequences, timed modes), `profile`, `config` (+ profile lock), `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device, the virtual mouse's declared buttons/axes), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes), `i18n` (`locales/` compiled in; window and tray), `settings` (gui.toml) |
+| `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script, `Mailbox` to the main loop), `tray` (StatusNotifierItem + dbusmenu on zbus 6), `shortcuts` (kglobalaccel), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop); `kwin/focus.js` compiled in |
+| `linmbc_gui` | egui/eframe 0.37 window, bin `linmbc`: `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, lock, rows — tested without a window), `ui/profiles` (the list; pointer tests on a headless `egui::Context`), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus `keynames`, `i18n` (re-exports core, `flags/` compiled in), `store`, `games` (Steam + Lutris), `capture`; `icons/linmbc.svg` is the app icon |
 
 - Key names are python-evdev's, aliases included, so profiles written by the
   Python app (0.1.0a1–a3) still load: `crates/linmbc_core/tools/gen_keys.py`
@@ -126,7 +126,21 @@ Workspace in `crates/` (virtual manifest):
   per-device settings kept applying after the switch to Rust. Creating them
   takes under a second (log, 2026-12-01).
 - The KWin script is written to `$XDG_RUNTIME_DIR/linmbc/focus.js` at start (KWin
-  loads scripts from a path). Anything failing while loading it only turns
+  loads scripts from a path).
+- uinput drops codes a device did not declare: the virtual mouse declares the
+  `BTN_MISC` + `BTN_MOUSE` blocks and every `REL_*` up to `REL_HWHEEL_HI_RES`
+  (a test ties them to the routing). Discovery skips `devices/virtual/input/`
+  (uinput) only: Bluetooth LE mice live under `devices/virtual/misc/uhid/`.
+- Grabs die with the daemon: every input fd is `O_CLOEXEC` (seen in
+  `/proc/<pid>/fdinfo`, so the window the tray starts inherits none) and
+  evdev's `.release` ungrabs (kernel `evdev.c`).
+- Tray and shortcuts are tested on a private bus (`dbus-run-session`, isolated
+  `XDG_*`, remapping off: no device is opened); `cargo build` first, `cargo test`
+  does not rebuild `target/debug/linmbc-daemon`. kglobalaccel flags:
+  `SetPresent = 2`, `IsDefault = 8` (kglobalaccel `kglobalaccel_p.h`).
+- winit 0.30 ignores a window icon on Wayland: the taskbar icon comes from
+  `linmbc.desktop` (matched by the app id), so a checkout run without the
+  package shows a generic icon. Anything failing while loading it only turns
   automatic switching off — it must never take the daemon down.
 - GUI (egui 0.37, checked 2026-12-01): panels are `egui::Panel::top/left/bottom`
   inside `App::ui(ui)`, dialogs `egui::Modal`. CJK text needs no bundled font:

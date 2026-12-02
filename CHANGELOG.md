@@ -10,6 +10,19 @@
 - Fix: clicking a game profile in the list now selects it, and double-clicking
   a button row opens its settings.
 - A mouse that another program holds is logged once, not every 2 seconds.
+- Key sequences: "1, 2, 3" in the keys field presses one key after another,
+  the delay apart.
+- Tray icon (KDE Plasma): remapping on/off, profile (automatic or locked to
+  one), open the window, quit.
+- Lock a profile by hand from the window or the tray: the profile switch for
+  desktops without KWin.
+- Global shortcuts (KDE): "turn remapping on or off" and "next profile",
+  keys chosen in System Settings → Shortcuts → LinMBC.
+- "Add profile" also lists installed Lutris games.
+- Fix: extra buttons (BTN_0..BTN_9) and wheel/dial axes outside the common
+  set were lost while the mouse was grabbed; such buttons can now be
+  configured too.
+- Fix: Bluetooth LE mice were not detected.
 
 ## 0.1.0a3 — a clearer on/off switch
 

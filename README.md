@@ -24,13 +24,22 @@ Website: <https://johnsonmauro.github.io/linmbc-site/>
 - Each button can **hold** the keys, press them **once**, **toggle** a loop
   (until clicked again) or **repeat** them N times, with a fixed or random
   delay.
+- **Key sequences**: `1, 2, 3` presses one key after another, the delay apart
+  (each step can be a combo, like `Ctrl+2`).
 - Switches profiles automatically when the focused window changes (KDE
   Plasma). Outside a game the `Default` profile applies.
-- "Add profile" lists your installed Steam games and fills in the window match.
+- Or lock one profile by hand, from the window or the **tray icon** — also
+  the way to switch profiles on desktops other than KDE.
+- Tray menu: remapping on/off, profile, open the window, quit. Global
+  shortcuts for "on/off" and "next profile" can be set in KDE's System
+  Settings → Shortcuts → LinMBC.
+- "Add profile" lists your installed Steam and Lutris games and fills in the
+  window match.
   It also lists the windows focused since LinMBC started: pick one and the
   match is filled in. Games that share a window class (Lutris ones are all
   `steam_app_default`) are matched by their window title, e.g. `Diablo IV`.
-- Every physical mouse is used automatically, including hotplug.
+- Every physical mouse is used automatically (USB, Bluetooth), including
+  hotplug.
 - GUI in English, Português (Brasil), Español, Français, Deutsch, Русский,
   Polski, 日本語, 한국어 and 简体中文 (machine translated, review welcome).
 
