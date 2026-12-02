@@ -280,6 +280,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "linmbc_gui"
+version = "0.1.0-alpha.3"
+dependencies = [
+ "linmbc_core",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

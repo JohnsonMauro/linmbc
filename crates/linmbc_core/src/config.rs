@@ -14,14 +14,17 @@ pub struct Config {
     pub default_profile: String,
 }
 
-fn home() -> PathBuf {
+/// `$HOME` (empty if unset).
+pub fn home_dir() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
 fn xdg(var: &str, fallback: &[&str]) -> PathBuf {
     match std::env::var_os(var) {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        _ => fallback.iter().fold(home(), |path, part| path.join(part)),
+        _ => fallback
+            .iter()
+            .fold(home_dir(), |path, part| path.join(part)),
     }
 }
 

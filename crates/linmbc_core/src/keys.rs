@@ -47,6 +47,11 @@ pub fn display_name(code: Code) -> String {
     name_of(code).map_or_else(|_| code.to_string(), str::to_owned)
 }
 
+/// Every `KEY_*`/`BTN_*` name with its code, aliases included, sorted by name.
+pub fn all_names() -> impl Iterator<Item = (&'static str, Code)> {
+    NAMES.iter().copied()
+}
+
 /// True for mouse/gamepad buttons (`BTN_*`), false for keyboard keys.
 pub fn is_button(code: Code) -> bool {
     BUTTONS.binary_search(&code).is_ok()

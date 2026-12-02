@@ -1,0 +1,24 @@
+[package]
+name = "linmbc_gui"
+description = "LinMBC's window: profiles, button mappings, on/off (talks to linmbc-daemon over D-Bus)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "linmbc-gui"
+path = "src/main.rs"
+
+[dependencies]
+linmbc_core.workspace = true
+serde_json = "1.0.154"
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true
