@@ -69,7 +69,10 @@ fn classify(event_dir: &Path) -> Option<MouseNode> {
     // uinput devices (ours, other remappers) hang under devices/virtual/input. Not
     // all of /virtual/: BlueZ creates Bluetooth LE mice through uhid, under
     // devices/virtual/misc/uhid/ (kernel uhid.c sets the uhid misc device as parent).
-    if resolved.to_string_lossy().contains("/devices/virtual/input/") {
+    if resolved
+        .to_string_lossy()
+        .contains("/devices/virtual/input/")
+    {
         return None;
     }
     let keys = bits(&read(&dev.join("capabilities/key")));
@@ -247,7 +250,10 @@ mod tests {
         let mut ours = Node::new("event30", "LinMBC virtual mouse", MOUSE_KEYS).pointer();
         ours.virtual_ = true;
         ours.add(root.path());
-        assert_eq!(paths(&find_mice(None, root.path())), vec!["/dev/input/event40"]);
+        assert_eq!(
+            paths(&find_mice(None, root.path())),
+            vec!["/dev/input/event40"]
+        );
     }
 
     #[test]

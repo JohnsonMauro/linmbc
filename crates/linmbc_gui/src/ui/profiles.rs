@@ -1,10 +1,8 @@
 //! The profile list: pick a profile, drag one to reorder, remove one.
 
-use eframe::egui::{self, Color32, Rect, RichText};
+use eframe::egui::{self, Rect, RichText};
 
 use super::model::display_name;
-
-const TRASH: Color32 = Color32::from_rgb(0xe0, 0x6c, 0x75);
 
 /// What the user did in the list this frame.
 #[derive(Debug, Default)]
@@ -55,7 +53,9 @@ pub fn profile_list(
             }
             if movable {
                 let trash = ui
-                    .add(egui::Button::new(RichText::new("🗑").color(TRASH)))
+                    .add(egui::Button::new(
+                        RichText::new("🗑").color(super::icons::error_color(ui.visuals())),
+                    ))
                     .on_hover_text(crate::i18n::tr("profiles.remove"));
                 if trash.clicked() {
                     outcome.remove = Some(name.clone());

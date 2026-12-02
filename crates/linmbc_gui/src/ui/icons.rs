@@ -54,6 +54,17 @@ fn lit_color(visuals: &egui::Visuals) -> egui::Color32 {
     visuals.selection.stroke.color
 }
 
+/// Red for error text and the remove icon, per theme: #e06c75 is 5.4:1 on the
+/// dark panel but 3.0:1 on the light one; #b02a37 is 6.1:1 there. egui's own
+/// `error_fg_color` fails both (4.3 / 3.8).
+pub fn error_color(visuals: &egui::Visuals) -> egui::Color32 {
+    if visuals.dark_mode {
+        egui::Color32::from_rgb(0xe0, 0x6c, 0x75)
+    } else {
+        egui::Color32::from_rgb(0xb0, 0x2a, 0x37)
+    }
+}
+
 fn to_screen(rect: Rect, [x, y, w, h]: [f32; 4]) -> Rect {
     let scale = rect.width() / GRID;
     Rect::from_min_size(rect.min + Vec2::new(x, y) * scale, Vec2::new(w, h) * scale)
@@ -154,6 +165,21 @@ mod tests {
                 "dark_mode={} ratio={ratio}",
                 visuals.dark_mode
             );
+        }
+    }
+
+    #[test]
+    fn error_red_is_readable_as_text_in_both_themes() {
+        // WCAG 1.4.3: text needs 4.5:1, on panels and in dialogs (window fill)
+        for visuals in [egui::Visuals::dark(), egui::Visuals::light()] {
+            for surface in [visuals.panel_fill, visuals.window_fill] {
+                let ratio = contrast(error_color(&visuals), surface);
+                assert!(
+                    ratio >= 4.5,
+                    "dark_mode={} ratio={ratio}",
+                    visuals.dark_mode
+                );
+            }
         }
     }
 

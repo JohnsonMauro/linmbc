@@ -1,6 +1,6 @@
 //! Dialog for one button's action: which keys, how it runs, the delay.
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use linmbc_core::keys::{Code, name_of};
 use linmbc_core::profile::{
     Action, DEFAULT_DELAY_MS, Delay, MAX_COUNT, MAX_DELAY_MS, MIN_TIMED_DELAY_MS, Mode,
@@ -225,7 +225,7 @@ impl MappingForm {
                 .on_hover_text(plain(&tr("dialog.keys_help")));
         });
         if let Some(error) = self.keys_error() {
-            ui.colored_label(Color32::from_rgb(0xe0, 0x6c, 0x75), error);
+            ui.colored_label(super::icons::error_color(ui.visuals()), error);
         }
     }
 

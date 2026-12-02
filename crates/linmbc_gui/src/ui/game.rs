@@ -1,6 +1,6 @@
 //! Pick the game (or any application) a new profile is for.
 
-use eframe::egui::{self, Color32};
+use eframe::egui;
 
 use crate::client::RecentWindow;
 use crate::games::Game;
@@ -144,7 +144,7 @@ impl GameForm {
             });
             ui.label(egui::RichText::new(tr("game.window_hint")).small());
             if let Some(error) = &self.error {
-                ui.colored_label(Color32::from_rgb(0xe0, 0x6c, 0x75), error);
+                ui.colored_label(super::icons::error_color(ui.visuals()), error);
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
