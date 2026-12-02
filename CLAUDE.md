@@ -29,7 +29,7 @@ reference them from tracked code.
 | Dependencies | crates.io, `Cargo.lock` committed, toolchain pinned in `rust-toolchain.toml` (1.100.1, the Arch `rust` of 2026-12-01), `cargo deny` with a permissive licence list (`chrono` refused: RUSTSEC-2026-0543 unmaintained, `jiff` instead) |
 | Virtual output | two uinput devices: a mouse (buttons + rel axes) and a keyboard (all keys), so the compositor classifies each normally |
 | Device support | any evdev mouse (relative pointer + buttons). Every physical mouse is grabbed automatically — no device picker (user: "the other macro tool just knows the mouse", 2026-10-07). Several mice and hotplug handled |
-| Languages | GUI in en, pt-BR, es, fr, de, ru, pl, ja, ko, zh-CN: the set ≥4 of 7 ARPGs ship on Steam (store API, 2026-10-07). JSON catalogs in `crates/linmbc_gui/locales/`; machine-translated, native review pending. Picker shows SVG flags vendored from lipis/flag-icons v7.5.0 (MIT, `crates/linmbc_gui/flags/`); English = US flag |
+| Languages | GUI in en, pt-BR, es, fr, de, ru, pl, ja, ko, zh-CN: the set ≥4 of 7 ARPGs ship on Steam (store API, 2026-10-07). JSON catalogs in `crates/linmbc_core/locales/` (the window and the tray read them); machine-translated, native review pending. Picker shows SVG flags vendored from lipis/flag-icons v7.5.0 (MIT, `crates/linmbc_gui/flags/`); English = US flag |
 | Games | "Add profile" lists installed Steam games (`libraryfolders.vdf` + `appmanifest_*.acf`); match `steam_app_<appid>` |
 | Buttons sent as keyboard keys (Razer Naga keypad, firmware-programmed buttons) | opt-in per device only — see Security rules |
 | License | MIT (user, 2026-10-07), declared in the workspace `Cargo.toml`. The package also ships the flag-icons licence and the licences of egui's built-in fonts (`packaging/licenses/egui-fonts/`) |
@@ -178,6 +178,13 @@ Tests and files:
 - Daemon files: config `~/.config/linmbc/config.toml`, profiles
   `~/.config/linmbc/profiles/*.toml`, log `~/.local/state/linmbc/daemon.log`
   (all honour `XDG_*`, which is how to run an isolated instance).
+
+## Skills (`.claude/skills/`)
+
+| Change | Load |
+|---|---|
+| The window or the daemon's tray: state, dialogs, client thread, tests | `egui-app` |
+| How the window looks: colours, contrast, spacing, icons | `egui-styling` (+ `egui-app`) |
 
 ## Phases
 
