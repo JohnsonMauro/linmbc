@@ -16,7 +16,10 @@ makedepends=(cargo git python-build python-installer python-setuptools python-wh
 checkdepends=(python-pytest python-pytest-qt python-dbus python-gobject)
 optdepends=('kwin: switch profiles automatically by the focused window (KDE Plasma)')
 install=linmbc.install
-source=("linmbc::git+file://${startdir}/../..")
+# Pinned to the checkout's HEAD commit: without it makepkg reuses the branch of an
+# older clone in src/, and cargo, finding no Cargo.toml there, walks up into this
+# checkout and builds its working tree instead.
+source=("linmbc::git+file://${startdir}/../..#commit=$(git -C "$startdir" rev-parse HEAD)")
 sha256sums=(SKIP)
 
 pkgver() {
@@ -28,20 +31,19 @@ pkgver() {
 
 prepare() {
   cd linmbc
-  export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
   cd linmbc
-  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  export CARGO_TARGET_DIR=target
   cargo build --frozen --release -p linmbc_daemon
   python -m build --wheel --no-isolation
 }
 
 check() {
   cd linmbc
-  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  export CARGO_TARGET_DIR=target
   cargo test --frozen --workspace
   PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -q
 }
