@@ -14,7 +14,9 @@ use linmbc_core::keys::Code;
 use linmbc_core::profile::{Action, Profile};
 
 use crate::client::{Client, Event, Request};
-use crate::games::{Game, installed_steam_games, steam_roots};
+use crate::games::{
+    Game, installed_lutris_games, installed_steam_games, lutris_roots, merge_games, steam_roots,
+};
 use crate::i18n::{self, AUTO, LANGUAGES, tr, tr_with};
 use crate::keynames::format_steps;
 use crate::settings::{GuiSettings, save_settings};
@@ -57,8 +59,11 @@ impl std::fmt::Debug for LinmbcApp {
     }
 }
 
-fn steam_games() -> Vec<Game> {
-    installed_steam_games(&steam_roots())
+fn installed_games() -> Vec<Game> {
+    merge_games(
+        installed_steam_games(&steam_roots()),
+        installed_lutris_games(&lutris_roots()),
+    )
 }
 
 impl LinmbcApp {
@@ -73,7 +78,7 @@ impl LinmbcApp {
             store,
             settings,
             settings_path,
-            games: steam_games,
+            games: installed_games,
             model: Model::default(),
             dialog: None,
             log_open: false,

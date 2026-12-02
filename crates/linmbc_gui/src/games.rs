@@ -2,7 +2,7 @@
 //!
 //! Steam (native and Flatpak): libraries from `steamapps/libraryfolders.vdf`,
 //! games from `appmanifest_<appid>.acf`. A Proton game's window reports the
-//! class `steam_app_<appid>`.
+//! class `steam_app_<appid>`. Lutris (native and Flatpak): `games/*.yml`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -212,6 +212,77 @@ pub fn installed_steam_games(roots: &[PathBuf]) -> Vec<Game> {
     list
 }
 
+/// Lutris data folders (native and Flatpak); each holds `games/<slug>.yml`.
+pub fn lutris_roots() -> Vec<PathBuf> {
+    let home = home_dir();
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .filter(|d| !d.is_empty())
+        .map_or_else(|| home.join(".local/share"), PathBuf::from);
+    vec![
+        data.join("lutris"),
+        home.join(".var/app/net.lutris.Lutris/data/lutris"),
+    ]
+}
+
+/// A YAML scalar as Lutris writes it: plain, 'single' ('' = ') or "double" (\" \\).
+fn yaml_scalar(raw: &str) -> String {
+    let raw = raw.trim();
+    if let Some(inner) = raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')) {
+        return inner.replace("''", "'");
+    }
+    if let Some(inner) = raw.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+        return inner.replace("\\\"", "\"").replace("\\\\", "\\");
+    }
+    raw.to_owned()
+}
+
+/// Installed Lutris games: the top-level `name:` of each game config (only
+/// installed games have one). No YAML or SQLite library for one line.
+pub fn installed_lutris_games(roots: &[PathBuf]) -> Vec<Game> {
+    let mut games = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root.join("games")) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "yml") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let name = text
+                .lines()
+                .find_map(|line| line.strip_prefix("name:"))
+                .map(yaml_scalar)
+                .filter(|n| !n.is_empty());
+            if let Some(name) = name {
+                // shared class steam_app_default: matched by the window title
+                games.push(Game {
+                    matches: vec![name.clone()],
+                    name,
+                });
+            }
+        }
+    }
+    games.sort_by_key(|g| g.name.to_lowercase());
+    games
+}
+
+/// Steam and Lutris games in one list by name; a game in both keeps Steam's
+/// entry (its window class is exact).
+pub fn merge_games(steam: Vec<Game>, lutris: Vec<Game>) -> Vec<Game> {
+    let mut all = steam;
+    for game in lutris {
+        if !all.iter().any(|g| g.name.eq_ignore_ascii_case(&game.name)) {
+            all.push(game);
+        }
+    }
+    all.sort_by_key(|g| g.name.to_lowercase());
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,5 +406,52 @@ mod tests {
     fn tools_are_matched_as_words() {
         assert!(is_tool("Proton 9.0") && is_tool("Proton") && is_tool("SteamVR"));
         assert!(!is_tool("Protonaut") && !is_tool("Last Epoch"));
+    }
+
+    #[test]
+    fn lutris_games_come_from_the_top_level_name_of_each_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let games = dir.path().join("lutris/games");
+        std::fs::create_dir_all(&games).unwrap();
+        let write = |file: &str, text: &str| std::fs::write(games.join(file), text).unwrap();
+        write(
+            "battlenet-1.yml",
+            "game:\n  exe: x.exe\n  name: nested, not this\ngame_slug: battlenet\nname: Battle.net\n",
+        );
+        write("quoted-2.yml", "name: 'Path of Exile: ''Settlers'''\n");
+        write("double-3.yml", "name: \"Grim \\\"Dawn\\\"\"\n");
+        write("noname-4.yml", "game_slug: x\n");
+        write("notes.txt", "name: Not a game\n");
+        let found = installed_lutris_games(&[dir.path().join("lutris")]);
+        let names: Vec<&str> = found.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["Battle.net", "Grim \"Dawn\"", "Path of Exile: 'Settlers'"]
+        );
+        // Lutris/umu games share the class steam_app_default: the name is
+        // matched against the window title too
+        assert_eq!(found[0].matches, vec!["Battle.net"]);
+    }
+
+    #[test]
+    fn a_game_in_both_stores_is_listed_once_from_steam() {
+        let steam = vec![Game {
+            name: "Last Epoch".into(),
+            matches: vec!["steam_app_899770".into()],
+        }];
+        let lutris = vec![
+            Game {
+                name: "last epoch".into(),
+                matches: vec!["last epoch".into()],
+            },
+            Game {
+                name: "Battle.net".into(),
+                matches: vec!["Battle.net".into()],
+            },
+        ];
+        let all = merge_games(steam, lutris);
+        let names: Vec<&str> = all.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, vec!["Battle.net", "Last Epoch"]);
+        assert_eq!(all[1].matches, vec!["steam_app_899770"]);
     }
 }
