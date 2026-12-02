@@ -1,25 +1,10 @@
-# Python bytecode: compiled modules written next to the sources on import
+# Python: crates/linmbc_core/tools/gen_keys.py, plus what the removed Python
+# app (0.1.0a1-a3) left in old checkouts (.venv, egg-info, caches)
 __pycache__/
 *.py[cod]
-
-# Packaging metadata from `pip install -e .`
 *.egg-info/
-
-# Virtual environments (.venv is the one CLAUDE.md creates)
 .venv/
-venv/
-
-# Build output from `python -m build` / setuptools
-build/
-dist/
-
-# Test runs: pytest cache, coverage data and its HTML report
 .pytest_cache/
-.coverage
-htmlcov/
-
-# Linter / type-checker caches
-.mypy_cache/
 .ruff_cache/
 
 # makepkg work dirs and built packages (packaging/arch)

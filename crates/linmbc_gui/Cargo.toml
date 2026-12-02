@@ -9,7 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "linmbc-gui"
+name = "linmbc"
 path = "src/main.rs"
 
 [dependencies]

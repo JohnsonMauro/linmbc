@@ -31,7 +31,7 @@ const KWIN_PATH: &str = "/Scripting";
 const KWIN_INTERFACE: &str = "org.kde.kwin.Scripting";
 pub const KWIN_PLUGIN: &str = "linmbc-focus";
 /// Reports the focused window by calling `SetActiveWindow`.
-pub const KWIN_SCRIPT: &str = include_str!("../../../src/linmbc/kwin/focus.js");
+pub const KWIN_SCRIPT: &str = include_str!("../kwin/focus.js");
 
 /// A method call for the main loop, with where to send the answer.
 #[derive(Debug)]

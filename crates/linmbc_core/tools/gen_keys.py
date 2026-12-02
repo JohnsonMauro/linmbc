@@ -1,10 +1,12 @@
 """Generate src/keys_table.rs from python-evdev's ecodes.
 
-The Python GUI writes key names with python-evdev (`linmbc.keys.name_of`), and
-the Rust daemon must read exactly those names, aliases included. Run after a
-python-evdev upgrade; tests/test_keys_table.py fails while the file is stale:
+Profiles written by LinMBC 0.1.0a1-a3 (Python GUI) name keys the way
+python-evdev does, aliases included, and the Rust code must keep reading them.
+The table is generated, not hand-written; regenerate it after a python-evdev
+upgrade (system package `python-evdev`), or check it is current:
 
-    .venv/bin/python crates/linmbc_core/tools/gen_keys.py
+    python3 crates/linmbc_core/tools/gen_keys.py          # rewrite the table
+    python3 crates/linmbc_core/tools/gen_keys.py --check  # exit 1 if stale
 """
 
 import sys
@@ -60,5 +62,11 @@ def evdev_version() -> str:
 if __name__ == "__main__":
     if not hasattr(evdev, "ecodes"):
         sys.exit("python-evdev not importable")
-    OUT.write_text(render(), encoding="utf-8")
-    print(f"wrote {OUT}")
+    table = render()
+    if "--check" in sys.argv[1:]:
+        if OUT.read_text(encoding="utf-8") != table:
+            sys.exit(f"stale: run python3 {Path(__file__).relative_to(Path.cwd())}")
+        print(f"{OUT.name} is current")
+    else:
+        OUT.write_text(table, encoding="utf-8")
+        print(f"wrote {OUT}")

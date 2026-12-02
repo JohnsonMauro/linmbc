@@ -1,4 +1,4 @@
-<p align="center"><img src="src/linmbc/icons/linmbc.svg" width="112" alt="LinMBC logo"></p>
+<p align="center"><img src="crates/linmbc_gui/icons/linmbc.svg" width="112" alt="LinMBC logo"></p>
 
 # LinMBC
 
@@ -34,8 +34,6 @@ Website: <https://johnsonmauro.github.io/linmbc-site/>
 - GUI in English, Português (Brasil), Español, Français, Deutsch, Русский,
   Polski, 日本語, 한국어 and 简体中文 (machine translated, review welcome).
 
-Planned: shift layers, key sequences, a tray icon and a manual profile switch.
-
 ## Supported systems
 
 | | |
@@ -45,7 +43,8 @@ Planned: shift layers, key sequences, a tray icon and a manual profile switch.
 | **Not tested yet** | Other distributions (Debian/Ubuntu, Fedora, openSUSE…), Plasma on X11 |
 | **Not supported** | Distributions without systemd-logind (the device permission rule relies on `uaccess`); headless systems |
 
-Requirements: Python 3.12+, `python-evdev`, PySide6, `dbus-python`, PyGObject.
+Requirements: a graphical session with Vulkan or OpenGL (any current Mesa or
+NVIDIA driver), systemd.
 
 ## Install
 
@@ -94,7 +93,9 @@ Not packaged or tested yet. What a package needs, from `packaging/`:
 - `udev/70-linmbc.rules` → `/usr/lib/udev/rules.d/`
 - `systemd/linmbc.service` → `/usr/lib/systemd/user/` (expects `/usr/bin/linmbc-daemon`)
 - `linmbc.desktop` → `/usr/share/applications/`, and
-  `src/linmbc/icons/linmbc.svg` → `/usr/share/icons/hicolor/scalable/apps/`
+  `crates/linmbc_gui/icons/linmbc.svg` → `/usr/share/icons/hicolor/scalable/apps/`
+- the two programs, `linmbc` and `linmbc-daemon` (`cargo build --release`) →
+  `/usr/bin/`
 
 ### Uninstall
 
@@ -135,27 +136,8 @@ Remapping one button to another key is a 1:1 input change. Macros and turbo
 send several inputs per press, which some online games forbid in their terms of
 service. Check the rules of the game before using them.
 
-## Development
-
-```bash
-python3 -m venv --system-site-packages .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/pytest
-.venv/bin/linmbc-daemon     # foreground; Ctrl+C releases every mouse
-.venv/bin/linmbc
-```
-
-The udev rule must be installed (or the package) for the daemon to open the
-mouse. `makepkg` packages the **committed** HEAD only: commit before building
-to include local changes.
-
-`scripts/gui_screenshots.py` renders the GUI in every language (offscreen,
-fake daemon) for the website and `docs/`.
-
-With the package installed, the GUI starts the packaged daemon through
-systemd; to run a checkout, stop the service and start `.venv/bin/linmbc-daemon`
-first.
-
 ## License
 
 [MIT](LICENSE). Flag icons from [flag-icons](https://github.com/lipis/flag-icons)
-(MIT).
+(MIT). The window embeds egui's default fonts (Ubuntu Font Licence 1.0, SIL OFL
+1.1, MIT); their licences are in `packaging/licenses/egui-fonts/`.

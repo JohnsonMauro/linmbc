@@ -8,13 +8,19 @@ pkgrel=1
 pkgdesc="Per-application mouse button remapping for Linux (Wayland first)"
 arch=(x86_64)
 url="https://github.com/JohnsonMauro/linmbc"
-license=(MIT)
-# linmbc-daemon is Rust (crates/); the GUI is still Python (PySide6, QtDBus).
-depends=(gcc-libs glibc python python-evdev pyside6 systemd)
-makedepends=(cargo git python-build python-installer python-setuptools python-wheel)
-# python-dbus/python-gobject: tests of the Python daemon, still in the tree
-checkdepends=(python-pytest python-pytest-qt python-dbus python-gobject)
-optdepends=('kwin: switch profiles automatically by the focused window (KDE Plasma)')
+license=(MIT OFL-1.1 Ubuntu-font-1.0)
+# Both programs link only glibc/libgcc; the window opens the rest at run time
+# (winit: Wayland, xkbcommon; wgpu: Vulkan, else EGL/OpenGL; fontconfig for the
+# system fonts CJK text falls back to).
+depends=(gcc-libs glibc fontconfig libglvnd libxkbcommon systemd wayland)
+makedepends=(cargo git)
+optdepends=(
+  'kwin: switch profiles automatically by the focused window (KDE Plasma)'
+  'vulkan-icd-loader: draw the window with Vulkan (OpenGL is used otherwise)'
+  'libxcursor: the window on an X11 session'
+  'libxi: the window on an X11 session'
+  'libxrandr: the window on an X11 session'
+)
 install=linmbc.install
 # Pinned to the checkout's HEAD commit: without it makepkg reuses the branch of an
 # older clone in src/, and cargo, finding no Cargo.toml there, walks up into this
@@ -25,7 +31,9 @@ sha256sums=(SKIP)
 pkgver() {
   cd linmbc
   local base
-  base=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+  # Cargo's "0.1.0-alpha.3" as pacman's "0.1.0a3"
+  base=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml |
+    sed 's/-alpha\./a/; s/-beta\./b/; s/-rc\./rc/')
   printf '%s.r%s.g%s' "$base" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
@@ -37,25 +45,25 @@ prepare() {
 build() {
   cd linmbc
   export CARGO_TARGET_DIR=target
-  cargo build --frozen --release -p linmbc_daemon
-  python -m build --wheel --no-isolation
+  cargo build --frozen --release -p linmbc_daemon -p linmbc_gui
 }
 
 check() {
   cd linmbc
   export CARGO_TARGET_DIR=target
   cargo test --frozen --workspace
-  PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -q
 }
 
 package() {
   cd linmbc
-  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm755 target/release/linmbc "$pkgdir/usr/bin/linmbc"
   install -Dm755 target/release/linmbc-daemon "$pkgdir/usr/bin/linmbc-daemon"
   install -Dm644 packaging/udev/70-linmbc.rules "$pkgdir/usr/lib/udev/rules.d/70-linmbc.rules"
   install -Dm644 packaging/systemd/linmbc.service "$pkgdir/usr/lib/systemd/user/linmbc.service"
   install -Dm644 packaging/linmbc.desktop "$pkgdir/usr/share/applications/linmbc.desktop"
-  install -Dm644 src/linmbc/icons/linmbc.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/linmbc.svg"
-  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 src/linmbc/flags/LICENSE-flag-icons "$pkgdir/usr/share/licenses/$pkgname/LICENSE-flag-icons"
+  install -Dm644 crates/linmbc_gui/icons/linmbc.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/linmbc.svg"
+  local licenses="$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 LICENSE "$licenses/LICENSE"
+  install -Dm644 crates/linmbc_gui/flags/LICENSE-flag-icons "$licenses/LICENSE-flag-icons"
+  install -Dm644 -t "$licenses/egui-fonts" packaging/licenses/egui-fonts/*
 }

@@ -2,8 +2,8 @@
 //!
 //! English (en.json) is the source; every other catalog carries the same keys
 //! and the same {placeholders} (tests). The shipped set is the one most ARPGs
-//! on Steam support (research 2026-10-07, see the roadmap). The catalogs and
-//! flags are shared with the Python GUI in `src/linmbc/` until it is removed.
+//! on Steam support (research 2026-10-07). Catalogs in `locales/`, flags in
+//! `flags/` (next to `src/`).
 
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
@@ -27,7 +27,7 @@ pub const LANGUAGES: &[(&str, &str, &str)] = &[
 
 macro_rules! catalogs {
     ($($code:literal),*) => {
-        &[$(($code, include_str!(concat!("../../../src/linmbc/locales/", $code, ".json")))),*]
+        &[$(($code, include_str!(concat!("../locales/", $code, ".json")))),*]
     };
 }
 
@@ -37,7 +37,7 @@ const CATALOG_SOURCES: &[(&str, &str)] = catalogs!(
 
 macro_rules! flags {
     ($($file:literal),*) => {
-        &[$(($file, include_bytes!(concat!("../../../src/linmbc/flags/", $file, ".svg")).as_slice())),*]
+        &[$(($file, include_bytes!(concat!("../flags/", $file, ".svg")).as_slice())),*]
     };
 }
 

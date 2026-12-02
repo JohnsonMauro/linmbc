@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — rewritten in Rust
+
+- The daemon and the window are now Rust programs (`linmbc-daemon`,
+  `linmbc`); Python, PySide6, dbus-python and PyGObject are no longer needed.
+  Profiles, settings, the log and the D-Bus interface are unchanged, so
+  existing profiles keep working.
+- New window (egui): the same profiles, buttons, dialogs and languages.
+- Fix: clicking a game profile in the list now selects it, and double-clicking
+  a button row opens its settings.
+- A mouse that another program holds is logged once, not every 2 seconds.
+
 ## 0.1.0a3 — a clearer on/off switch
 
 - The main window shows the state ("Remapping is off") apart from the

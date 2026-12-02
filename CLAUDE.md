@@ -12,27 +12,29 @@ Personal repo (`JohnsonMauro/linmbc`). Drafts, roadmap and scratch live
 outside the clone in `../linmbc.local-context/` — never commit them and never
 reference them from tracked code.
 
-## Decisions (2026-10-07)
+## Decisions (2026-10-07, updated 2026-12-01)
 
 | Topic | Decision |
 |---|---|
-| Language | Moving to Rust (decided with the user 2026-12-01, branch `rust-port`): the daemon is Rust (`crates/`), same D-Bus API, TOML files, log and KWin script, so the Python GUI keeps working; the GUI follows (egui/eframe), then the Python code goes. Until then `src/linmbc/` (Python + `python-evdev`) holds the GUI and the old daemon |
-| GUI | PySide6 (Qt) today; egui/eframe in the Rust port (user, 2026-12-01) |
-| Profile switching | automatic by focused window: the daemon loads [`kwin/focus.js`](src/linmbc/kwin/focus.js) at runtime through `org.kde.KWin /Scripting` (no package install); it calls `SetActiveWindow(class, name, title)`, again when the focused window's title changes. Profile `match` entries are compared to class, name and whole title, any case; a title match wins over a class match (2026-10-08: Lutris/umu games without a umu id all get class `steam_app_default`, Battle.net launcher included); `title:<text>` compares the title only; else the `Default` profile. "Add profile" lists the windows focused since the daemon started (in memory, never logged) and fills the match: the title for `steam_app_default`, else the class. Manual override (tray / hotkey) later |
-| Actions | per button: keys + mode `hold` / `once` / `toggle` (loop until clicked again) / `repeat` N, delay fixed or random `[min, max]` ms (decided with the user 2026-10-07). Shift layers and sequences later |
+| Language | Rust (decided with the user 2026-12-01, branch `rust-port`). 0.1.0a1–a3 were Python (PySide6 + `python-evdev`); the Rust port kept their D-Bus API, TOML files, key names, log and KWin script, so existing profiles keep working. The Python code was removed once the egui window replaced it |
+| GUI | egui/eframe (user, 2026-12-01) |
+| Profile switching | automatic by focused window: the daemon loads [`kwin/focus.js`](crates/linmbc_daemon/kwin/focus.js) at runtime through `org.kde.KWin /Scripting` (no package install); it calls `SetActiveWindow(class, name, title)`, again when the focused window's title changes. Profile `match` entries are compared to class, name and whole title, any case; a title match wins over a class match (2026-10-08: Lutris/umu games without a umu id all get class `steam_app_default`, Battle.net launcher included); `title:<text>` compares the title only; else the `Default` profile. "Add profile" lists the windows focused since the daemon started (in memory, never logged) and fills the match: the title for `steam_app_default`, else the class |
+| Manual switch, tray (user, 2026-12-01) | the **daemon** publishes the tray icon (StatusNotifierItem over D-Bus, no GTK), so it is there whenever the daemon runs. Menu: on/off, profile "Automatic" or locked to one profile (also the profile switch for desktops without KWin), open the window, quit. Global shortcuts through KDE's kglobalaccel (user-editable in System Settings): on/off and next profile |
+| Actions | per button: keys + mode `hold` / `once` / `toggle` (loop until clicked again) / `repeat` N, delay fixed or random `[min, max]` ms (decided with the user 2026-10-07) |
+| Sequences (user, 2026-12-01) | "," in the keys field = next step ("1, 2, 3"; each step may be a combo, "ctrl+1, er"). The action's delay is the gap between steps. Hold/once play the sequence once per click, toggle loops it, repeat N plays it N times. Shift layers: postponed by the user |
 | Process model | daemon (systemd user service) separate from the GUI, so mappings survive the GUI closing |
-| Profiles | TOML, one file per application, in `~/.config/linmbc/profiles/`. Read with `tomllib`, written by a small own serializer (no dependency) |
-| GUI ↔ daemon | D-Bus session bus (also what the KWin script will call). Rust daemon: zbus 6 (async only; the connection runs on zbus's helper thread, method calls reach the `poll(2)` main loop as commands and are answered through oneshots; signals go out with `zbus::block_on`). The Python daemon used `dbus-python` + GLib. GUI: QtDBus as a client only. API in [`src/linmbc/dbus_api.py`](src/linmbc/dbus_api.py) |
-| Failure policy | fail-open: unexpected error → release every grab and disable, so the mouse goes back to normal; unplugged mouse → dropped, re-grabbed when it returns (2 s rescan). A mouse with a button down is not grabbed until every button is up (retried at the rescan): the press already reached the compositor, and a grabbed release would leave the desktop with that button stuck (seen 2026-10-08 restarting the service mid-click) |
-| Dependencies | Python: runtime from system packages (`python-evdev`, `pyside6`); dev tools (pytest, pytest-qt, ruff) in `.venv` created with `--system-site-packages`. Rust: crates.io, `Cargo.lock` committed, toolchain pinned in `rust-toolchain.toml` (1.100.1, the Arch `rust` of 2026-12-01), `cargo deny` with a permissive licence list (`chrono` refused: RUSTSEC-2026-0543 unmaintained, `jiff` instead) |
+| Profiles | TOML, one file per application, in `~/.config/linmbc/profiles/`. Read with the `toml` crate, written by a small own serializer (`tomlw`) in the layout the Python app wrote |
+| GUI ↔ daemon | D-Bus session bus (also what the KWin script calls). zbus 6 (async only; the daemon's connection runs on zbus's helper thread, method calls reach the `poll(2)` main loop as commands and are answered through oneshots; signals go out with `zbus::block_on`). The GUI is a client on its own thread. API in [`bus.rs`](crates/linmbc_daemon/src/bus.rs) |
+| Failure policy | fail-open: unexpected error → release every grab and disable, so the mouse goes back to normal; unplugged mouse → dropped, re-grabbed when it returns (2 s rescan). A mouse with a button down is not grabbed until every button is up (retried at the rescan): the press already reached the compositor, and a grabbed release would leave the desktop with that button stuck (seen 2026-10-08 restarting the service mid-click). A mouse another program holds is logged once per error, not at every rescan |
+| Dependencies | crates.io, `Cargo.lock` committed, toolchain pinned in `rust-toolchain.toml` (1.100.1, the Arch `rust` of 2026-12-01), `cargo deny` with a permissive licence list (`chrono` refused: RUSTSEC-2026-0543 unmaintained, `jiff` instead) |
 | Virtual output | two uinput devices: a mouse (buttons + rel axes) and a keyboard (all keys), so the compositor classifies each normally |
 | Device support | any evdev mouse (relative pointer + buttons). Every physical mouse is grabbed automatically — no device picker (user: "the other macro tool just knows the mouse", 2026-10-07). Several mice and hotplug handled |
-| Languages | GUI in en, pt-BR, es, fr, de, ru, pl, ja, ko, zh-CN: the set ≥4 of 7 ARPGs ship on Steam (store API, 2026-10-07). JSON catalogs in `src/linmbc/locales/`; machine-translated, native review pending. Picker shows SVG flags vendored from lipis/flag-icons v7.5.0 (MIT, `src/linmbc/flags/`); English = US flag |
+| Languages | GUI in en, pt-BR, es, fr, de, ru, pl, ja, ko, zh-CN: the set ≥4 of 7 ARPGs ship on Steam (store API, 2026-10-07). JSON catalogs in `crates/linmbc_gui/locales/`; machine-translated, native review pending. Picker shows SVG flags vendored from lipis/flag-icons v7.5.0 (MIT, `crates/linmbc_gui/flags/`); English = US flag |
 | Games | "Add profile" lists installed Steam games (`libraryfolders.vdf` + `appmanifest_*.acf`); match `steam_app_<appid>` |
 | Buttons sent as keyboard keys (Razer Naga keypad, firmware-programmed buttons) | opt-in per device only — see Security rules |
-| License | MIT (user, 2026-10-07). `pyproject.toml` declares it (PEP 639, setuptools ≥77) with the vendored flag-icons licence |
+| License | MIT (user, 2026-10-07), declared in the workspace `Cargo.toml`. The package also ships the flag-icons licence and the licences of egui's built-in fonts (`packaging/licenses/egui-fonts/`) |
 | Distribution | Target: desktop distros with a graphical session. Only Arch/CachyOS is packaged and tested (`packaging/arch/PKGBUILD`, builds the committed HEAD of the checkout). Other distros stay pending until tested in a real environment |
-| Daemon start | systemd user unit `linmbc.service` (`Type=dbus`, `WantedBy=graphical-session.target`). The GUI runs `systemctl --user --no-block start linmbc.service` and falls back to spawning `sys.executable -m linmbc.daemon` (source checkout) |
+| Daemon start | systemd user unit `linmbc.service` (`Type=dbus`, `WantedBy=graphical-session.target`). The GUI runs `systemctl --user --no-block start linmbc.service` and falls back to spawning the `linmbc-daemon` next to its own binary (a checkout's `target/`) |
 | Why not xremap | it covers the engine, but switching layouts per game means editing YAML and restarting; the point here is a GUI + quick profile switching |
 
 ## Security rules
@@ -57,8 +59,13 @@ reference them from tracked code.
 
 ## Dev machine facts (verified 2026-10-07)
 
-- CachyOS, KDE Plasma 6.7.5 on Wayland (KWin 6.7.5), Python 3.14.7,
-  `python-evdev` 2.0.0, PySide6 6.11.2 on Qt 6.12.0 (system packages).
+- CachyOS, KDE Plasma 6.7.5 on Wayland (KWin 6.7.5), NVIDIA GPU, 32 threads,
+  30 GB RAM. `python-evdev` 2.0.0 (system package, only for `gen_keys.py`).
+- The user plays on this machine while the agent works. A full-speed
+  `cargo build --release` (2026-12-01) made `systemd-oomd` kill the game's
+  Lutris unit. Run every cargo/makepkg command through a capped scope (below),
+  and never start the window, a screenshot or synthetic input while the user
+  may be playing: it takes the game's focus.
 - Steam library `~/.local/share/Steam`; Last Epoch is appid 899770.
 - Mouse: WLMOUSE Mini Pro 8K receiver, USB `36a7:a868`. Not Logitech, so
   Solaar/HID++ does not apply.
@@ -82,93 +89,76 @@ reference them from tracked code.
 ## Commands
 
 ```bash
-python3 -m venv --system-site-packages .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/pytest            # tests, no device access needed
-.venv/bin/ruff check . && .venv/bin/ruff format --check .
-cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked && cargo deny --locked check
+# Prefix for anything heavy on this machine (the user may be playing):
+CAP='systemd-run --user --scope --quiet -p MemoryHigh=3G -p MemoryMax=4G -p CPUWeight=1 -p IOWeight=1 -E CARGO_BUILD_JOBS=2 nice -n 19 ionice -c3'
+
+$CAP cargo fmt --all --check && $CAP cargo clippy --workspace --all-targets --locked -- -D warnings
+$CAP cargo test --workspace --locked && cargo deny --locked check
+python3 crates/linmbc_core/tools/gen_keys.py --check   # key table matches python-evdev
 cargo run --release -p linmbc_daemon   # foreground; Ctrl+C releases every mouse
-cargo run -p linmbc_gui              # the egui window (talks to whatever daemon owns the bus name)
-.venv/bin/linmbc            # GUI; starts linmbc.service if installed, else spawns the checkout's Python daemon
-cd packaging/arch && makepkg -si   # Arch package from the committed HEAD
+cargo run -p linmbc_gui                # the window; starts linmbc.service, else target/*/linmbc-daemon
+cd packaging/arch && $CAP makepkg -fC  # Arch package from the committed HEAD
 ```
 
 With the package installed, the GUI starts the packaged daemon: stop
-`linmbc.service` before running a checkout's daemon. `makepkg` rewrites
-`pkgver=` in the PKGBUILD; do not commit that change.
+`linmbc.service` before running a checkout's daemon, or test the daemon on a
+private bus (`dbus-run-session`, isolated `XDG_*`); the installed daemon holds
+the mice, so a second one gets EBUSY. `makepkg` rewrites `pkgver=` in the
+PKGBUILD; do not commit that change.
 
 ## Layout
 
-Rust (`crates/`, workspace with a virtual manifest):
+Workspace in `crates/` (virtual manifest):
 
 | Crate / module | Role |
 |---|---|
-| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions`, `profile`, `config`, `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes, ported from `tests/test_service.py`) |
-| `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop) |
-| `linmbc_gui` | egui/eframe 0.37 window (bin `linmbc-gui` until the Python GUI goes): `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, rows — tested without a window), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus the non-UI ports `keynames`, `i18n` (Python's catalogs and flags compiled in), `settings` (gui.toml), `store`, `games`, `capture` |
+| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions`, `profile`, `config`, `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes) |
+| `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop); `kwin/focus.js` compiled in |
+| `linmbc_gui` | egui/eframe 0.37 window, bin `linmbc`: `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, rows — tested without a window), `ui/profiles` (the list; pointer tests on a headless `egui::Context`), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus `keynames`, `i18n` (`locales/`, `flags/` compiled in), `settings` (gui.toml), `store`, `games`, `capture`; `icons/linmbc.svg` is the app icon |
 
-- Key names are python-evdev's, aliases included, so the daemon reads what the
-  Python GUI writes: `crates/linmbc_core/tools/gen_keys.py` generates
-  `keys_table.rs` (rustfmt skips it), and `tests/test_keys_table.py` fails
-  when it is stale.
+- Key names are python-evdev's, aliases included, so profiles written by the
+  Python app (0.1.0a1–a3) still load: `crates/linmbc_core/tools/gen_keys.py`
+  generates `keys_table.rs` (rustfmt skips it); `--check` fails when stale.
 - zbus 6 `Builder::name()` requests the name with `ALLOW_REPLACEMENT |
   REPLACE_EXISTING` by default: a second daemon took the name while the first
   kept its grabs (seen 2026-12-01). Both are turned off.
 - The virtual devices use python-evdev's ids (USB 0001:0001), so KWin's
-  per-device settings keep applying after the switch. Creating them took under
-  a second in the Rust daemon (log, 2026-12-01; python-evdev waited ~2 s for the node).
-- The KWin script is compiled in and written to `$XDG_RUNTIME_DIR/linmbc/focus.js`
-  at start (KWin loads scripts from a path).
+  per-device settings kept applying after the switch to Rust. Creating them
+  takes under a second (log, 2026-12-01).
+- The KWin script is written to `$XDG_RUNTIME_DIR/linmbc/focus.js` at start (KWin
+  loads scripts from a path). Anything failing while loading it only turns
+  automatic switching off — it must never take the daemon down.
 - GUI (egui 0.37, checked 2026-12-01): panels are `egui::Panel::top/left/bottom`
   inside `App::ui(ui)`, dialogs `egui::Modal`. CJK text needs no bundled font:
   eframe's `system_fonts` fallback loads one on demand. Recording keys works
   from egui's physical keys (US positions) and modifier state only: no numpad,
   Caps Lock, right-hand modifiers or Super — the keys field takes those typed.
   `cargo deny` exceptions for the toolkit are explained in `deny.toml`.
-- GUI texts come from the shared catalogs; Qt translated OK/Cancel itself, egui
-  needs `dialog.ok`/`dialog.cancel` (added to all ten).
+- egui traps hit here: `Ui::dnd_drag_source` lays a drag-only area over its
+  contents, so a button inside never gets a click (the profile list senses
+  click+drag on the button itself); a nested `ui.horizontal` in a `Grid` row is
+  laid out at the default row height and its response only senses hover.
+- Catalog texts may carry a little HTML (written for Qt); `ui/mapping` strips it.
+  egui needs `dialog.ok`/`dialog.cancel` (in all ten catalogs).
 
-Python (`src/linmbc/`):
-
-| Module | Role |
-|---|---|
-| `devices` | find physical mice from sysfs (never opens a node) |
-| `keys`, `keynames` | evdev names/combos; friendly names ("Ctrl+2") for the GUI |
-| `remap`, `actions` | hold remap with ref-counted outputs; timed modes as a pure state machine (`now` passed in) |
-| `profile`, `profile_store`, `config`, `tomlw` | TOML files: profiles (`Action` per button), daemon state |
-| `engine` | frame translator, uinput sinks, `GrabbedMouse` (`tick`/`next_deadline` for timed taps) |
-| `service` | grab policy, profile per focused window, fail-open, rescan — tested with fakes |
-| `daemon`, `dbus_api`, `kwin/focus.js` | D-Bus + GLib loop (fd watches, tap timer), KWin focus script |
-| `games` | installed Steam games |
-| `i18n`, `locales/` | translations |
-| `keycapture`, `gui/` | GUI: QtDBus client, main window, mapping/game dialogs, settings |
-
-GUI facts (verified 2026-10-07, KDE Plasma Wayland, PySide6 6.11.2):
-- `QKeyEvent.nativeScanCode() - 8` is the evdev code, layout-independent.
-  Keys grabbed by global shortcuts never reach the window — keep the key list.
-- PySide6 QtDBus: signal `connect()` needs `SLOT("name(types)")`; `asyncCall()`
-  takes no arguments, use `asyncCallWithArgumentList()`.
+GUI behaviour (decided with the user, 2026-10-07 to 2026-12-01):
 - Keys field: "+" joins keys pressed together; a part that is not a key name is
   split into its characters pressed together ("er" = E+R, as in X-Mouse Button
   Control). A key name wins over its letters ("end" = End; "E+N+D" for letters).
-  The "?" next to the field explains this. Sequences (one key after another)
-  are not supported yet.
-- The GUI shows one row per button of the detected mouse (no "add button").
-  `BTN_LEFT` can be configured only in game profiles, never in `Default`
-  (outside games the desktop would lose its click).
-- On/off (2026-12-01): a bold label shows the state ("Remapping is off") and
-  the button names the action ("Turn on"). A single "On"/"Off" button was read
-  as the action and left remapping off. The button stays disabled ("Turning
-  on…") until `StateChanged` confirms the value asked, or an error, or 10 s:
-  the first enable blocks the daemon ~2–3 s and a second click queued behind
-  it undid the first.
+  The "?" next to the field explains this.
+- One row per button of the detected mouse (no "add button"). `BTN_LEFT` can be
+  configured only in game profiles, never in `Default` (outside games the
+  desktop would lose its click).
+- On/off: a bold label shows the state ("Remapping is off") and the button names
+  the action ("Turn on"). A single "On"/"Off" button was read as the action and
+  left remapping off. The button stays disabled ("Turning on…") until
+  `StateChanged` confirms the value asked, or an error, or 10 s: the Python
+  daemon's first enable blocked ~2–3 s and a second click queued behind it
+  undid the first.
 - Profile order is GUI-only (`~/.config/linmbc/gui.toml`, drag and drop);
   `Default` is pinned on top. Removing a profile asks for confirmation.
-- dbus-python picks one signature for overloaded methods: KWin `loadScript`
-  needs `signature="ss"`. Anything failing while loading the script only turns
-  automatic switching off — it must never take the daemon down.
 
-- GUI tests run offscreen (`tests/conftest.py` sets `QT_QPA_PLATFORM`).
+Tests and files:
 - Tests never create a virtual keyboard: anything written to it would type
   into the real session. Use fakes for the sink.
 - Daemon files: config `~/.config/linmbc/config.toml`, profiles
@@ -184,12 +174,12 @@ GUI facts (verified 2026-10-07, KDE Plasma Wayland, PySide6 6.11.2):
    with a minimal GUI so it can be tried in a game.
 3. **KWin script + D-Bus:** done (2026-10-07). Verified in Last Epoch: the
    window reports `steam_app_899770` and remapped keys reach the game.
-4. **GUI + tray.**
+4. **GUI + tray.** Tray, manual switch and sequences decided 2026-12-01 (above).
 5. **Packaging:** Arch package done (2026-10-07): udev rule, systemd user
    service, .desktop, icon, licences. Installed with pacman and started at
    login (KWin script loaded). Other distros not packaged yet.
 6. **Rust port** (branch `rust-port`, 2026-12-01): R1 daemon in Rust — done,
-   packaged and verified in a game; R2 egui GUI — window running, dialogs not
-   yet exercised by hand; R3 remove Python — not started.
+   packaged and verified in a game; R2 egui GUI — running, dialogs being
+   checked by hand; R3 remove Python — done in the tree (package build pending).
 
 Detailed roadmap: `../linmbc.local-context/roadmap/roadmap.md`.

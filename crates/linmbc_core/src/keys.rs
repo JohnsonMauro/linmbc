@@ -1,7 +1,7 @@
 //! Key and button names <-> evdev codes, and `"KEY_A+KEY_B"` combos.
 //!
 //! The names are python-evdev's (see `keys_table.rs`), so the daemon reads
-//! exactly what the Python GUI writes, aliases included.
+//! exactly what the Python GUI wrote (0.1.0a1–a3 profiles), aliases included.
 
 use std::fmt;
 
