@@ -77,5 +77,7 @@
   "mapping.none": "Unverändert",
   "mapping.left_blocked": "Die linke Maustaste lässt sich nur in einem Spielprofil ändern – außerhalb von Spielen hätte der Desktop sonst keinen Klick mehr.",
   "dialog.title": "Einrichten: {button}",
-  "dialog.keys_help": "<b>Was man eingeben kann</b><br>• Eine Taste: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Gleichzeitig gedrückte Tasten: <code>er</code> oder <code>E+R</code><br>• Mit Modifikatoren: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Tastennamen (englisch): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Ein Name hat Vorrang vor seinen Buchstaben: <code>end</code> ist die Ende-Taste; für die Buchstaben <code>E+N+D</code> eingeben.<br>• Oder <b>Aufnehmen</b> klicken und die Tasten drücken.<br>Die Namen bezeichnen physische Tasten (US-Layout); Ihr Tastaturlayout gilt weiterhin."
+  "dialog.keys_help": "<b>Was man eingeben kann</b><br>• Eine Taste: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Gleichzeitig gedrückte Tasten: <code>er</code> oder <code>E+R</code><br>• Mit Modifikatoren: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Tastennamen (englisch): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Ein Name hat Vorrang vor seinen Buchstaben: <code>end</code> ist die Ende-Taste; für die Buchstaben <code>E+N+D</code> eingeben.<br>• Oder <b>Aufnehmen</b> klicken und die Tasten drücken.<br>Die Namen bezeichnen physische Tasten (US-Layout); Ihr Tastaturlayout gilt weiterhin.",
+  "dialog.ok": "OK",
+  "dialog.cancel": "Abbrechen"
 }

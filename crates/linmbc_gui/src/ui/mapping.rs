@@ -1,0 +1,312 @@
+//! Dialog for one button's action: which keys, how it runs, the delay.
+
+use eframe::egui::{self, Color32, RichText};
+use linmbc_core::keys::{Code, name_of};
+use linmbc_core::profile::{
+    Action, DEFAULT_DELAY_MS, Delay, MAX_COUNT, MAX_DELAY_MS, MIN_TIMED_DELAY_MS, Mode,
+};
+
+use crate::capture::KeyCapture;
+use crate::i18n::{tr, tr_with};
+use crate::keynames::{format_keys, parse_keys};
+
+pub const MODES: [Mode; 4] = [Mode::Hold, Mode::Once, Mode::Toggle, Mode::Repeat];
+
+pub fn button_label(code: Code) -> String {
+    tr(&format!("button.{}", name_of(code).unwrap_or("?")))
+}
+
+/// Catalog texts may carry a little HTML (written for Qt): plain text for egui.
+pub fn plain(html: &str) -> String {
+    let text = html.replace("<br>", "\n").replace("<br/>", "\n");
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in text.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// What the dialog's inputs hold; drawing reads and writes it.
+#[derive(Debug, Clone)]
+pub struct MappingForm {
+    pub source: Code,
+    pub keys: String,
+    pub mode: Mode,
+    pub count: u32,
+    pub random: bool,
+    pub fixed_ms: u32,
+    pub low_ms: u32,
+    pub high_ms: u32,
+    pub recording: Option<KeyCapture>,
+}
+
+fn ms(value: &mut u32) -> egui::DragValue<'_> {
+    egui::DragValue::new(value)
+        .range(MIN_TIMED_DELAY_MS..=MAX_DELAY_MS)
+        .speed(10.0)
+        .suffix(" ms")
+}
+
+#[derive(Debug)]
+pub enum Outcome {
+    Open,
+    Cancel,
+    Save(Action),
+}
+
+impl MappingForm {
+    pub fn new(source: Code, action: Option<&Action>) -> Self {
+        let empty = Action::hold(Vec::new());
+        let action = action.unwrap_or(&empty);
+        let delay = action.delay;
+        let low = delay.low_ms.max(MIN_TIMED_DELAY_MS);
+        Self {
+            source,
+            keys: if action.keys.is_empty() {
+                String::new()
+            } else {
+                format_keys(&action.keys)
+            },
+            mode: action.mode,
+            count: action.count.max(2),
+            random: delay.is_random(),
+            fixed_ms: if delay.is_random() {
+                DEFAULT_DELAY_MS
+            } else {
+                low
+            },
+            low_ms: low,
+            high_ms: delay.high_ms.max(low),
+            recording: None,
+        }
+    }
+
+    /// The action as entered, or `None` when it is not valid yet.
+    pub fn result(&self) -> Option<Action> {
+        let keys = parse_keys(&self.keys).ok()?;
+        let delay = match self.mode {
+            Mode::Hold => Delay::default(),
+            _ if self.random && self.low_ms > self.high_ms => return None,
+            _ if self.random => Delay::range(self.low_ms, self.high_ms),
+            _ => Delay::fixed(self.fixed_ms),
+        };
+        let count = if self.mode == Mode::Repeat {
+            self.count
+        } else {
+            1
+        };
+        Some(Action::timed(keys, self.mode, count, delay))
+    }
+
+    pub fn keys_error(&self) -> Option<String> {
+        let text = self.keys.trim();
+        if text.is_empty() || self.recording.is_some() {
+            return None;
+        }
+        parse_keys(text)
+            .err()
+            .map(|e| tr_with("dialog.keys_invalid", &[("detail", &e.0)]))
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome {
+        let mut outcome = Outcome::Open;
+        let title = tr_with("dialog.title", &[("button", &button_label(self.source))]);
+        let modal = egui::Modal::new(egui::Id::unique(("mapping", self.source))).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.heading(title);
+            ui.add_space(6.0);
+            self.keys_row(ui);
+            ui.add_space(6.0);
+            self.modes(ui);
+            ui.add_space(6.0);
+            self.delay(ui);
+            if matches!(self.mode, Mode::Toggle | Mode::Repeat) {
+                ui.add_space(6.0);
+                ui.label(RichText::new(format!("⚠ {}", tr("dialog.tos_warning"))).strong());
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let result = self.result();
+                if ui
+                    .add_enabled(result.is_some(), egui::Button::new(tr("dialog.ok")))
+                    .clicked()
+                    && let Some(action) = result
+                {
+                    outcome = Outcome::Save(action);
+                }
+                if ui.button(tr("dialog.cancel")).clicked() {
+                    outcome = Outcome::Cancel;
+                }
+            });
+        });
+        if modal.should_close() && self.recording.is_none() && matches!(outcome, Outcome::Open) {
+            outcome = Outcome::Cancel;
+        }
+        outcome
+    }
+
+    fn keys_row(&mut self, ui: &mut egui::Ui) {
+        if let Some(capture) = self.recording.as_mut() {
+            let (modifiers, keys) = ui.input(|i| {
+                let keys: Vec<_> = i
+                    .events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Key {
+                            key,
+                            physical_key,
+                            pressed,
+                            repeat,
+                            ..
+                        } => Some((physical_key.unwrap_or(*key), *pressed, *repeat)),
+                        _ => None,
+                    })
+                    .collect();
+                (i.modifiers, keys)
+            });
+            if let Some(combo) = capture.frame(modifiers, &keys) {
+                self.keys = format_keys(&combo);
+                self.recording = None;
+            }
+            // keep Tab/Esc from moving the focus or closing the dialog while recording
+            ui.input_mut(|i| {
+                i.events.retain(|e| !matches!(e, egui::Event::Key { .. }));
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(tr("dialog.keys"));
+            let hint = if self.recording.is_some() {
+                tr("dialog.recording")
+            } else {
+                tr("dialog.keys_placeholder")
+            };
+            let edit = egui::TextEdit::singleline(&mut self.keys)
+                .hint_text(hint)
+                .desired_width(260.0);
+            ui.add_enabled(self.recording.is_none(), edit);
+            if ui.button(tr("dialog.record")).clicked() {
+                self.keys.clear();
+                self.recording = Some(KeyCapture::default());
+            }
+            ui.label(RichText::new("?").strong())
+                .on_hover_text(plain(&tr("dialog.keys_help")));
+        });
+        if let Some(error) = self.keys_error() {
+            ui.colored_label(Color32::from_rgb(0xe0, 0x6c, 0x75), error);
+        }
+    }
+
+    fn modes(&mut self, ui: &mut egui::Ui) {
+        ui.label(tr("dialog.mode"));
+        for mode in MODES {
+            ui.horizontal(|ui| {
+                let label = tr(&format!("mode.{}_label", mode.as_str()));
+                ui.radio_value(&mut self.mode, mode, label);
+                if mode == Mode::Repeat {
+                    let count = egui::DragValue::new(&mut self.count).range(2..=MAX_COUNT);
+                    ui.add_enabled(self.mode == Mode::Repeat, count);
+                    ui.label(tr("dialog.count"));
+                }
+            });
+        }
+    }
+
+    fn delay(&mut self, ui: &mut egui::Ui) {
+        let timed = self.mode != Mode::Hold;
+        ui.add_enabled_ui(timed, |ui| {
+            ui.label(tr("dialog.delay"));
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut self.random, false, tr("dialog.delay_fixed"));
+                ui.add_enabled(!self.random, ms(&mut self.fixed_ms));
+            });
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut self.random, true, tr("dialog.delay_random"));
+                ui.add_enabled(self.random, ms(&mut self.low_ms));
+                ui.label(tr("dialog.delay_and"));
+                ui.add_enabled(self.random, ms(&mut self.high_ms));
+            });
+        });
+        if timed {
+            let hint = if self.mode == Mode::Once {
+                "dialog.delay_hint_once"
+            } else {
+                "dialog.delay_hint_loop"
+            };
+            ui.label(tr(hint));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use linmbc_core::keys::code::{BTN_SIDE, KEY_1, KEY_2, KEY_LEFTCTRL};
+
+    use super::*;
+
+    #[test]
+    fn new_form_shows_an_existing_action() {
+        let action = Action::timed(
+            vec![KEY_LEFTCTRL, KEY_2],
+            Mode::Repeat,
+            5,
+            Delay::range(100, 900),
+        );
+        let form = MappingForm::new(BTN_SIDE, Some(&action));
+        assert_eq!(form.keys, "Ctrl+2");
+        assert_eq!(
+            (form.mode, form.count, form.random),
+            (Mode::Repeat, 5, true)
+        );
+        assert_eq!((form.low_ms, form.high_ms), (100, 900));
+        assert_eq!(form.result(), Some(action));
+    }
+
+    #[test]
+    fn hold_ignores_the_delay_and_repeat_keeps_its_count() {
+        let mut form = MappingForm::new(BTN_SIDE, None);
+        form.keys = "1".into();
+        assert_eq!(form.result(), Some(Action::hold(vec![KEY_1])));
+        form.mode = Mode::Repeat;
+        form.count = 3;
+        form.fixed_ms = 120;
+        assert_eq!(
+            form.result(),
+            Some(Action::timed(
+                vec![KEY_1],
+                Mode::Repeat,
+                3,
+                Delay::fixed(120)
+            ))
+        );
+    }
+
+    #[test]
+    fn invalid_keys_or_a_reversed_range_give_no_action() {
+        let mut form = MappingForm::new(BTN_SIDE, None);
+        assert_eq!(form.result(), None);
+        form.keys = "Ctrl+e!".into();
+        assert!(form.keys_error().is_some());
+        form.keys = "1".into();
+        form.mode = Mode::Toggle;
+        form.random = true;
+        form.low_ms = 900;
+        form.high_ms = 100;
+        assert_eq!(form.result(), None);
+    }
+
+    #[test]
+    fn help_text_loses_its_markup() {
+        assert_eq!(
+            plain("<b>What</b><br>• <code>E</code> &amp; F1"),
+            "What\n• E & F1"
+        );
+    }
+}

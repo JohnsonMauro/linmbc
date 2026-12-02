@@ -5,7 +5,14 @@
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [advisories]
-ignore = []
+# "Unmaintained" notices (not vulnerabilities) for crates the GUI's toolkit pulls in;
+# nothing here uses them directly. Recheck on each eframe upgrade (2026-12-01).
+ignore = [
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: merged into zbus 6; reached through accesskit -> atspi (zbus 5)" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: merged into zbus 6; reached through accesskit -> atspi (zbus 5)" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: merged into zbus 6; reached through accesskit -> atspi (zbus 5)" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser: winit's Wayland client-side decorations (sctk-adwaita -> ab_glyph)" },
+]
 
 [licenses]
 # Permissive only; the project is MIT.
@@ -20,6 +27,11 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.8
+
+# egui's bundled fonts; both licences allow shipping them inside a program.
+[[licenses.exceptions]]
+crate = "epaint_default_fonts"
+allow = ["OFL-1.1", "Ubuntu-font-1.0"]
 
 [licenses.private]
 # Our own crates are `publish = false`.

@@ -77,5 +77,7 @@
   "mapping.none": "不变",
   "mapping.left_blocked": "左键只能在游戏配置中更改——在游戏外更改会导致桌面无法点击。",
   "dialog.title": "设置：{button}",
-  "dialog.keys_help": "<b>可以输入的内容</b><br>• 单个键：<code>E</code>、<code>F1</code>、<code>Space</code><br>• 同时按下的键：<code>er</code> 或 <code>E+R</code><br>• 带修饰键：<code>Ctrl+2</code>、<code>Shift+A</code>、<code>Ctrl+er</code><br>• 键名（英文）：Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• 键名优先于字母：<code>end</code> 是 End 键；若要输入字母，请写 <code>E+N+D</code>。<br>• 或点击<b>录制</b>后按下按键。<br>键名指物理按键（美式布局）；你的键盘布局仍然生效。"
+  "dialog.keys_help": "<b>可以输入的内容</b><br>• 单个键：<code>E</code>、<code>F1</code>、<code>Space</code><br>• 同时按下的键：<code>er</code> 或 <code>E+R</code><br>• 带修饰键：<code>Ctrl+2</code>、<code>Shift+A</code>、<code>Ctrl+er</code><br>• 键名（英文）：Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• 键名优先于字母：<code>end</code> 是 End 键；若要输入字母，请写 <code>E+N+D</code>。<br>• 或点击<b>录制</b>后按下按键。<br>键名指物理按键（美式布局）；你的键盘布局仍然生效。",
+  "dialog.ok": "确定",
+  "dialog.cancel": "取消"
 }

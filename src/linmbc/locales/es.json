@@ -77,5 +77,7 @@
   "mapping.none": "Sin cambios",
   "mapping.left_blocked": "El botón izquierdo solo se puede cambiar en un perfil de juego; fuera de los juegos el escritorio se quedaría sin clic.",
   "dialog.title": "Configurar: {button}",
-  "dialog.keys_help": "<b>Qué puedes escribir</b><br>• Una tecla: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Teclas pulsadas a la vez: <code>er</code> o <code>E+R</code><br>• Con modificadores: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nombres de teclas (en inglés): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• El nombre tiene prioridad sobre las letras: <code>end</code> es la tecla Fin; para las letras escribe <code>E+N+D</code>.<br>• O pulsa <b>Grabar</b> y presiona las teclas.<br>Los nombres son teclas físicas (distribución US); tu distribución de teclado se sigue aplicando."
+  "dialog.keys_help": "<b>Qué puedes escribir</b><br>• Una tecla: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Teclas pulsadas a la vez: <code>er</code> o <code>E+R</code><br>• Con modificadores: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nombres de teclas (en inglés): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• El nombre tiene prioridad sobre las letras: <code>end</code> es la tecla Fin; para las letras escribe <code>E+N+D</code>.<br>• O pulsa <b>Grabar</b> y presiona las teclas.<br>Los nombres son teclas físicas (distribución US); tu distribución de teclado se sigue aplicando.",
+  "dialog.ok": "Aceptar",
+  "dialog.cancel": "Cancelar"
 }

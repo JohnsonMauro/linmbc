@@ -124,19 +124,28 @@ pub fn language() -> String {
 
 /// Text for `key` in the current language, falling back to English, then the key.
 pub fn tr(key: &str) -> String {
-    let language = language();
-    catalog(&language)
+    tr_in(&language(), key)
+}
+
+/// `tr` for a given language.
+pub fn tr_in(language: &str, key: &str) -> String {
+    catalog(language)
         .get(key)
         .or_else(|| catalog(SOURCE).get(key))
         .cloned()
         .unwrap_or_else(|| key.to_owned())
 }
 
-/// `tr` with `{name}` placeholders filled in.
-pub fn tr_with(key: &str, fields: &[(&str, &str)]) -> String {
-    fields.iter().fold(tr(key), |text, (name, value)| {
+/// Fill `{name}` placeholders.
+pub fn fill(text: &str, fields: &[(&str, &str)]) -> String {
+    fields.iter().fold(text.to_owned(), |text, (name, value)| {
         text.replace(&format!("{{{name}}}"), value)
     })
+}
+
+/// `tr` with `{name}` placeholders filled in.
+pub fn tr_with(key: &str, fields: &[(&str, &str)]) -> String {
+    fill(&tr(key), fields)
 }
 
 #[cfg(test)]
@@ -200,11 +209,11 @@ mod tests {
 
     #[test]
     fn tr_formats_and_falls_back() {
-        // the only test that changes the language: tests run in parallel
-        set_language("pt_BR");
-        assert_eq!(tr("toggle.turn_on"), "Ligar");
-        assert_eq!(tr_with("mode.repeat", &[("count", "3")]), "Repetir 3 vezes");
-        assert_eq!(tr("no.such.key"), "no.such.key");
-        set_language("en");
+        // tests run in parallel: never change the global language here
+        assert_eq!(tr_in("pt_BR", "toggle.turn_on"), "Ligar");
+        let repeat = fill(&tr_in("pt_BR", "mode.repeat"), &[("count", "3")]);
+        assert_eq!(repeat, "Repetir 3 vezes");
+        assert_eq!(tr_in("pt_BR", "no.such.key"), "no.such.key");
+        assert_eq!(tr_in("xx", "toggle.turn_on"), "Turn on");
     }
 }

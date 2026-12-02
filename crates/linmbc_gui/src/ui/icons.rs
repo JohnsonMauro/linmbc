@@ -1,0 +1,129 @@
+//! Mouse icons with one button lit, drawn in the theme's colours.
+//!
+//! Same 24x24 geometry as the Qt version: top of the mouse = where the cable is;
+//! the thumb rests on the left side.
+
+use eframe::egui::{self, CornerRadius, Rect, Sense, Stroke, StrokeKind, Vec2};
+use linmbc_core::keys::Code;
+
+const GRID: f32 = 24.0;
+const BODY: [f32; 4] = [7.0, 2.0, 11.0, 20.0]; // x, y, w, h
+const SPLIT_Y: f32 = 10.0;
+const MID_X: f32 = 12.5;
+const WHEEL: [f32; 4] = [11.0, 3.8, 3.0, 4.4];
+const SIDE_FRONT: [f32; 4] = [4.2, 9.5, 2.3, 3.2];
+const SIDE_REAR: [f32; 4] = [4.2, 13.5, 2.3, 3.2];
+const RIGHT_UPPER: [f32; 4] = [18.5, 9.5, 2.3, 3.2];
+const RIGHT_LOWER: [f32; 4] = [18.5, 13.5, 2.3, 3.2];
+const TASK_DOT: [f32; 4] = [11.3, 11.5, 2.4, 2.4];
+
+/// Where a button sits on the grid, and the corner radii of its shape.
+fn area(code: Code) -> Option<([f32; 4], CornerRadius)> {
+    let round = |r: u8| CornerRadius::same(r);
+    let half_w = BODY[2] / 2.0;
+    let top_h = SPLIT_Y - BODY[1];
+    Some(match code {
+        0x110 => (
+            [BODY[0], BODY[1], half_w, top_h],
+            CornerRadius {
+                nw: 5,
+                ..Default::default()
+            },
+        ),
+        0x111 => (
+            [MID_X, BODY[1], half_w, top_h],
+            CornerRadius {
+                ne: 5,
+                ..Default::default()
+            },
+        ),
+        0x112 => (WHEEL, round(1)),
+        0x113 => (SIDE_REAR, round(1)),
+        0x114 => (SIDE_FRONT, round(1)),
+        0x115 => (RIGHT_UPPER, round(1)),
+        0x116 => (RIGHT_LOWER, round(1)),
+        0x117 => (TASK_DOT, round(2)),
+        _ => return None,
+    })
+}
+
+fn to_screen(rect: Rect, [x, y, w, h]: [f32; 4]) -> Rect {
+    let scale = rect.width() / GRID;
+    Rect::from_min_size(rect.min + Vec2::new(x, y) * scale, Vec2::new(w, h) * scale)
+}
+
+/// Paint the mouse with `lit` highlighted, in a square of `size` points.
+pub fn mouse_icon(ui: &mut egui::Ui, lit: Code, size: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let visuals = ui.visuals();
+    let line = Stroke::new(
+        (size / GRID).max(1.0),
+        visuals.text_color().gamma_multiply(0.7),
+    );
+    let accent = visuals.selection.bg_fill;
+    let painter = ui.painter_at(rect);
+    let scale = rect.width() / GRID;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let body_radius = CornerRadius::same((5.5 * scale).round() as u8);
+
+    if let Some((shape, radius)) = area(lit) {
+        let radius = scaled(radius, scale);
+        painter.rect_filled(to_screen(rect, shape), radius, accent);
+    }
+    painter.rect_stroke(to_screen(rect, BODY), body_radius, line, StrokeKind::Inside);
+    let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * scale;
+    painter.line_segment([at(BODY[0], SPLIT_Y), at(BODY[0] + BODY[2], SPLIT_Y)], line);
+    painter.line_segment([at(MID_X, BODY[1]), at(MID_X, WHEEL[1])], line);
+    painter.line_segment([at(MID_X, WHEEL[1] + WHEEL[3]), at(MID_X, SPLIT_Y)], line);
+    for (shape, code) in [(WHEEL, 0x112), (SIDE_FRONT, 0x114), (SIDE_REAR, 0x113)] {
+        if code != lit {
+            painter.rect_stroke(
+                to_screen(rect, shape),
+                CornerRadius::same(1),
+                line,
+                StrokeKind::Inside,
+            );
+        }
+    }
+    // Forward/Back/Task exist on few mice: drawn only when they are the lit one.
+    response
+}
+
+fn scaled(radius: CornerRadius, scale: f32) -> CornerRadius {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let s = |r: u8| (f32::from(r) * scale).round() as u8;
+    CornerRadius {
+        nw: s(radius.nw),
+        ne: s(radius.ne),
+        sw: s(radius.sw),
+        se: s(radius.se),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_mouse_button_has_an_area_inside_the_grid() {
+        for code in 0x110..=0x117 {
+            let ([x, y, w, h], _) = area(code).unwrap();
+            assert!(
+                x >= 0.0 && y >= 0.0 && x + w <= GRID && y + h <= GRID,
+                "{code:#x}"
+            );
+        }
+        assert!(area(0x100).is_none());
+    }
+
+    #[test]
+    fn halves_split_the_body_at_the_middle() {
+        let (left, _) = area(0x110).unwrap();
+        let (right, _) = area(0x111).unwrap();
+        assert!((left[0] + left[2] - right[0]).abs() < f32::EPSILON);
+        assert!((right[0] + right[2] - (BODY[0] + BODY[2])).abs() < f32::EPSILON);
+    }
+}

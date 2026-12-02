@@ -88,6 +88,7 @@ python3 -m venv --system-site-packages .venv && .venv/bin/pip install -e '.[dev]
 cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked && cargo deny --locked check
 cargo run --release -p linmbc_daemon   # foreground; Ctrl+C releases every mouse
+cargo run -p linmbc_gui              # the egui window (talks to whatever daemon owns the bus name)
 .venv/bin/linmbc            # GUI; starts linmbc.service if installed, else spawns the checkout's Python daemon
 cd packaging/arch && makepkg -si   # Arch package from the committed HEAD
 ```
@@ -104,6 +105,7 @@ Rust (`crates/`, workspace with a virtual manifest):
 |---|---|
 | `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions`, `profile`, `config`, `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes, ported from `tests/test_service.py`) |
 | `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop) |
+| `linmbc_gui` | egui/eframe 0.37 window (bin `linmbc-gui` until the Python GUI goes): `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, rows — tested without a window), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus the non-UI ports `keynames`, `i18n` (Python's catalogs and flags compiled in), `settings` (gui.toml), `store`, `games`, `capture` |
 
 - Key names are python-evdev's, aliases included, so the daemon reads what the
   Python GUI writes: `crates/linmbc_core/tools/gen_keys.py` generates
@@ -117,6 +119,14 @@ Rust (`crates/`, workspace with a virtual manifest):
   a second in the Rust daemon (log, 2026-12-01; python-evdev waited ~2 s for the node).
 - The KWin script is compiled in and written to `$XDG_RUNTIME_DIR/linmbc/focus.js`
   at start (KWin loads scripts from a path).
+- GUI (egui 0.37, checked 2026-12-01): panels are `egui::Panel::top/left/bottom`
+  inside `App::ui(ui)`, dialogs `egui::Modal`. CJK text needs no bundled font:
+  eframe's `system_fonts` fallback loads one on demand. Recording keys works
+  from egui's physical keys (US positions) and modifier state only: no numpad,
+  Caps Lock, right-hand modifiers or Super — the keys field takes those typed.
+  `cargo deny` exceptions for the toolkit are explained in `deny.toml`.
+- GUI texts come from the shared catalogs; Qt translated OK/Cancel itself, egui
+  needs `dialog.ok`/`dialog.cancel` (added to all ten).
 
 Python (`src/linmbc/`):
 

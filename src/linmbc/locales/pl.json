@@ -77,5 +77,7 @@
   "mapping.none": "Bez zmian",
   "mapping.left_blocked": "Lewy przycisk można zmienić tylko w profilu gry — poza grami pulpit zostałby bez kliknięcia.",
   "dialog.title": "Konfiguracja: {button}",
-  "dialog.keys_help": "<b>Co można wpisać</b><br>• Jeden klawisz: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Klawisze wciśnięte razem: <code>er</code> lub <code>E+R</code><br>• Z modyfikatorami: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nazwy klawiszy (po angielsku): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Nazwa ma pierwszeństwo przed literami: <code>end</code> to klawisz End; dla liter wpisz <code>E+N+D</code>.<br>• Albo kliknij <b>Nagraj</b> i naciśnij klawisze.<br>Nazwy oznaczają fizyczne klawisze (układ US); twój układ klawiatury nadal obowiązuje."
+  "dialog.keys_help": "<b>Co można wpisać</b><br>• Jeden klawisz: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Klawisze wciśnięte razem: <code>er</code> lub <code>E+R</code><br>• Z modyfikatorami: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Nazwy klawiszy (po angielsku): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Nazwa ma pierwszeństwo przed literami: <code>end</code> to klawisz End; dla liter wpisz <code>E+N+D</code>.<br>• Albo kliknij <b>Nagraj</b> i naciśnij klawisze.<br>Nazwy oznaczają fizyczne klawisze (układ US); twój układ klawiatury nadal obowiązuje.",
+  "dialog.ok": "OK",
+  "dialog.cancel": "Anuluj"
 }
