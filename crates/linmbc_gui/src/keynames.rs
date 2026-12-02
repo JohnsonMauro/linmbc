@@ -40,7 +40,7 @@ const FRIENDLY: &[(Code, &str)] = &[
     (40, "'"),
     (41, "`"),
     (43, "\\"),
-    (51, ","),
+    (51, "Comma"), // "," separates the steps of a sequence
     (52, "."),
     (53, "/"),
     (96, "Num Enter"),
@@ -180,6 +180,21 @@ fn split(text: &str) -> Vec<String> {
     parts.into_iter().map(|p| p.trim().to_owned()).collect()
 }
 
+/// "1, Ctrl+er" -> one combo per step (a sequence); see [`parse_keys`] for a step.
+pub fn parse_steps(text: &str) -> Result<Vec<Vec<Code>>, KeysError> {
+    text.split(linmbc_core::profile::STEP_SEPARATOR)
+        .map(parse_keys)
+        .collect()
+}
+
+pub fn format_steps(steps: &[Vec<Code>]) -> String {
+    steps
+        .iter()
+        .map(|step| format_keys(step))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub fn format_keys(codes: &[Code]) -> String {
     codes
         .iter()
@@ -232,6 +247,25 @@ mod tests {
         ];
         for (text, names) in cases {
             assert_eq!(parse_keys(text), Ok(codes(names)), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_comma_separates_steps_and_the_comma_key_is_named() {
+        assert_eq!(
+            parse_steps("1, ctrl+er,Comma"),
+            Ok(vec![
+                codes(&["KEY_1"]),
+                codes(&["KEY_LEFTCTRL", "KEY_E", "KEY_R"]),
+                codes(&["KEY_COMMA"]),
+            ])
+        );
+        assert_eq!(
+            format_steps(&[codes(&["KEY_1"]), codes(&["KEY_LEFTCTRL", "KEY_COMMA"])]),
+            "1, Ctrl+Comma"
+        );
+        for bad in ["1,", ",1", "1,,2", ""] {
+            assert!(parse_steps(bad).is_err(), "{bad:?}");
         }
     }
 

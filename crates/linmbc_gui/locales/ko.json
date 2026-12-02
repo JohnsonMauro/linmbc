@@ -77,7 +77,8 @@
   "mapping.none": "변경 없음",
   "mapping.left_blocked": "왼쪽 버튼은 게임 프로필에서만 바꿀 수 있습니다. 게임 밖에서 바꾸면 데스크톱에서 클릭할 수 없게 됩니다.",
   "dialog.title": "설정: {button}",
-  "dialog.keys_help": "<b>입력할 수 있는 것</b><br>• 키 하나: <code>E</code>, <code>F1</code>, <code>Space</code><br>• 함께 누르는 키: <code>er</code> 또는 <code>E+R</code><br>• 보조 키와 함께: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• 키 이름(영어): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• 키 이름이 글자보다 우선합니다: <code>end</code>는 End 키입니다. 글자로 쓰려면 <code>E+N+D</code>를 입력하세요.<br>• 또는 <b>녹화</b>를 누르고 키를 누르세요.<br>키 이름은 물리 키(US 배열)를 뜻하며, 사용 중인 키보드 배열은 그대로 적용됩니다.",
+  "dialog.keys_help": "<b>입력할 수 있는 것</b><br>• 키 하나: <code>E</code>, <code>F1</code>, <code>Space</code><br>• 함께 누르는 키: <code>er</code> 또는 <code>E+R</code><br>• 보조 키와 함께: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• 키 이름(영어): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• 키 이름이 글자보다 우선합니다: <code>end</code>는 End 키입니다. 글자로 쓰려면 <code>E+N+D</code>를 입력하세요.<br>• 차례로: <code>1, 2, 3</code> (지연은 각 키 사이의 시간). 쉼표 뒤에서 <b>녹화</b>하면 단계가 추가됩니다.<br>• 또는 <b>녹화</b>를 누르고 키를 누르세요.<br>키 이름은 물리 키(US 배열)를 뜻하며, 사용 중인 키보드 배열은 그대로 적용됩니다.",
   "dialog.ok": "확인",
-  "dialog.cancel": "취소"
+  "dialog.cancel": "취소",
+  "dialog.delay_hint_steps": "한 단계와 다음 단계 사이의 시간."
 }

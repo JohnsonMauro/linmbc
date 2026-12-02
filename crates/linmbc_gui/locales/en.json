@@ -77,7 +77,8 @@
   "mapping.none": "Unchanged",
   "mapping.left_blocked": "The left button can only be changed in a game profile — outside games it would leave the desktop without clicks.",
   "dialog.title": "Configure: {button}",
-  "dialog.keys_help": "<b>What you can type</b><br>• One key: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Keys pressed together: <code>er</code> or <code>E+R</code><br>• With modifiers: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Key names: Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• A name wins over its letters: <code>end</code> is the End key; type <code>E+N+D</code> for the letters.<br>• Or click <b>Record</b> and press the keys.<br>Names are physical keys (US layout); your keyboard layout still applies.",
+  "dialog.keys_help": "<b>What you can type</b><br>• One key: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Keys pressed together: <code>er</code> or <code>E+R</code><br>• With modifiers: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Key names: Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• A name wins over its letters: <code>end</code> is the End key; type <code>E+N+D</code> for the letters.<br>• One after another: <code>1, 2, 3</code> (the delay is the time between them). <b>Record</b> after a comma adds a step.<br>• Or click <b>Record</b> and press the keys.<br>Names are physical keys (US layout); your keyboard layout still applies.",
   "dialog.ok": "OK",
-  "dialog.cancel": "Cancel"
+  "dialog.cancel": "Cancel",
+  "dialog.delay_hint_steps": "Time between one step and the next."
 }

@@ -16,7 +16,7 @@ use linmbc_core::profile::{Action, Profile};
 use crate::client::{Client, Event, Request};
 use crate::games::{Game, installed_steam_games, steam_roots};
 use crate::i18n::{self, AUTO, LANGUAGES, tr, tr_with};
-use crate::keynames::format_keys;
+use crate::keynames::format_steps;
 use crate::settings::{GuiSettings, save_settings};
 use crate::store::ProfileStore;
 use model::{
@@ -352,7 +352,7 @@ impl LinmbcApp {
                             let double_clicked = icon.double_clicked() || label.double_clicked();
                             let cells = action.map_or_else(
                                 || [tr("mapping.none"), String::new(), String::new()],
-                                |a| [format_keys(&a.keys), describe_mode(a), describe_delay(a)],
+                                |a| [format_steps(&a.steps), describe_mode(a), describe_delay(a)],
                             );
                             for cell in cells {
                                 ui.label(cell);

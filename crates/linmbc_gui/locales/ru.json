@@ -77,7 +77,8 @@
   "mapping.none": "Без изменений",
   "mapping.left_blocked": "Левую кнопку можно менять только в профиле игры — вне игр рабочий стол остался бы без клика.",
   "dialog.title": "Настройка: {button}",
-  "dialog.keys_help": "<b>Что можно ввести</b><br>• Одну клавишу: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Клавиши, нажатые вместе: <code>er</code> или <code>E+R</code><br>• С модификаторами: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Названия клавиш (на английском): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Название важнее букв: <code>end</code> — это клавиша End; для букв введите <code>E+N+D</code>.<br>• Или нажмите <b>Записать</b> и нажмите клавиши.<br>Названия обозначают физические клавиши (раскладка US); ваша раскладка клавиатуры по-прежнему действует.",
+  "dialog.keys_help": "<b>Что можно ввести</b><br>• Одну клавишу: <code>E</code>, <code>F1</code>, <code>Space</code><br>• Клавиши, нажатые вместе: <code>er</code> или <code>E+R</code><br>• С модификаторами: <code>Ctrl+2</code>, <code>Shift+A</code>, <code>Ctrl+er</code><br>• Названия клавиш (на английском): Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• Название важнее букв: <code>end</code> — это клавиша End; для букв введите <code>E+N+D</code>.<br>• По очереди: <code>1, 2, 3</code> (задержка — время между ними). <b>Записать</b> после запятой добавляет шаг.<br>• Или нажмите <b>Записать</b> и нажмите клавиши.<br>Названия обозначают физические клавиши (раскладка US); ваша раскладка клавиатуры по-прежнему действует.",
   "dialog.ok": "ОК",
-  "dialog.cancel": "Отмена"
+  "dialog.cancel": "Отмена",
+  "dialog.delay_hint_steps": "Время между одним шагом и следующим."
 }

@@ -32,7 +32,7 @@ pub fn describe_mode(action: &Action) -> String {
 pub fn describe_delay(action: &Action) -> String {
     let delay = action.delay;
     match action.mode {
-        Mode::Hold => tr("delay.none"),
+        _ if action.is_plain_hold() => tr("delay.none"),
         _ if delay.is_random() => tr_with(
             "delay.random",
             &[

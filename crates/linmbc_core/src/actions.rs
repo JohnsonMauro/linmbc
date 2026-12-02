@@ -1,4 +1,6 @@
 //! Profile actions over time: hold, once, toggle loop, repeat N, with (random) delays.
+//! A sequence (several steps) is played step by step, the delay apart; a play of
+//! the whole sequence counts as one tap for once/repeat.
 //!
 //! Pure state machine: the caller passes `now` (seconds, monotonic) and asks for
 //! `next_deadline()`; the daemon arms a timer for it and calls `tick()`. Tests use
@@ -17,6 +19,8 @@ pub const TAP_HOLD_S: f64 = 0.03;
 #[derive(Debug)]
 struct Job {
     action: Action,
+    /// Index into `action.steps` of the step being (or about to be) tapped.
+    step: usize,
     /// `None` = until stopped (toggle).
     remaining: Option<u32>,
     next_at: f64,
@@ -66,8 +70,8 @@ impl ActionRunner {
         let out = self.stop_all_jobs();
         let mapping = actions
             .iter()
-            .filter(|(_, a)| a.mode == Mode::Hold)
-            .map(|(code, a)| (*code, a.keys.clone()))
+            .filter(|(_, a)| a.is_plain_hold())
+            .map(|(code, a)| (*code, a.steps[0].clone()))
             .collect();
         self.hold.set_mapping(mapping);
         self.actions = actions;
@@ -78,7 +82,7 @@ impl ActionRunner {
         let action = self
             .actions
             .get(&code)
-            .filter(|a| a.mode != Mode::Hold)
+            .filter(|a| !a.is_plain_hold())
             .cloned();
         let Some(action) = action else {
             return self.hold.key(code, value);
@@ -90,7 +94,7 @@ impl ActionRunner {
             return Vec::new(); // timed modes act on the press only
         }
         if self.jobs.contains_key(&code) {
-            if action.mode == Mode::Once {
+            if action.plays_once() {
                 return Vec::new(); // tap still running
             }
             return self.stop_job(code); // toggle off / cancel repeat
@@ -102,6 +106,7 @@ impl ActionRunner {
         };
         let job = Job {
             action,
+            step: 0,
             remaining,
             next_at: now,
             pressed: false,
@@ -144,27 +149,28 @@ impl ActionRunner {
         let Some(job) = self.jobs.get_mut(&code) else {
             return Vec::new();
         };
+        let keys = job.action.steps[job.step].clone();
         if !job.pressed {
             job.pressed = true;
             job.tap_started = at;
             let sample = job.action.delay.sample(self.rng.as_mut());
-            if job.action.mode == Mode::Once {
-                job.next_at = at + sample;
+            if job.action.mode == Mode::Once && job.action.steps.len() == 1 {
+                job.next_at = at + sample; // a single once-tap stays down `delay`
             } else {
                 job.interval = sample;
                 job.next_at = at + TAP_HOLD_S.min(sample / 2.0);
             }
-            let keys = job.action.keys.clone();
             return self.hold.acquire(&keys);
         }
         job.pressed = false;
-        let keys = job.action.keys.clone();
+        job.step = (job.step + 1) % job.action.steps.len();
+        let play_done = job.step == 0;
         let finished = match job.remaining.as_mut() {
-            Some(remaining) => {
+            Some(remaining) if play_done => {
                 *remaining = remaining.saturating_sub(1);
                 *remaining == 0
             }
-            None => false,
+            _ => false,
         };
         if finished {
             self.jobs.remove(&code);
@@ -176,7 +182,7 @@ impl ActionRunner {
 
     fn stop_job(&mut self, code: Code) -> Output {
         match self.jobs.remove(&code) {
-            Some(job) if job.pressed => self.hold.release(&job.action.keys),
+            Some(job) if job.pressed => self.hold.release(&job.action.steps[job.step]),
             _ => Vec::new(),
         }
     }
@@ -315,6 +321,105 @@ mod tests {
         distinct.sort_unstable();
         distinct.dedup();
         assert!(distinct.len() > 10); // really random, not fixed
+    }
+
+    fn seq(steps: &[&[Code]], mode: Mode, count: u32, ms: u32) -> Action {
+        let steps = steps.iter().map(|s| s.to_vec()).collect();
+        Action::sequence(steps, mode, count, Delay::fixed(ms))
+    }
+
+    /// Every event of a click at 0 s and the deadlines after it.
+    fn play(r: &mut ActionRunner, until: f64) -> Vec<(i64, Code, i32)> {
+        let mut events: Vec<(i64, Code, i32)> = r
+            .key(BTN_SIDE, 1, 0.0)
+            .into_iter()
+            .map(|(c, v)| (0, c, v))
+            .collect();
+        events.extend(
+            r.key(BTN_SIDE, 0, 0.001)
+                .into_iter()
+                .map(|(c, v)| (1, c, v)),
+        );
+        events.extend(drain(r, until));
+        events
+    }
+
+    fn downs(events: &[(i64, Code, i32)]) -> Vec<(i64, Code)> {
+        events
+            .iter()
+            .filter(|e| e.2 == 1)
+            .map(|e| (e.0, e.1))
+            .collect()
+    }
+
+    #[test]
+    fn once_plays_the_steps_in_order_spaced_by_the_delay() {
+        let mut r = runner(vec![(
+            BTN_SIDE,
+            seq(
+                &[&[KEY_1], &[KEY_LEFTCTRL, KEY_2], &[KEY_Q]],
+                Mode::Once,
+                1,
+                100,
+            ),
+        )]);
+        let events = play(&mut r, 5.0);
+        assert_eq!(
+            downs(&events),
+            vec![(0, KEY_1), (100, KEY_LEFTCTRL), (100, KEY_2), (200, KEY_Q)]
+        );
+        // each step is released before the next one starts
+        for key in [KEY_1, KEY_2, KEY_Q] {
+            let down = events.iter().find(|e| e.1 == key && e.2 == 1).unwrap().0;
+            let up = events.iter().find(|e| e.1 == key && e.2 == 0).unwrap().0;
+            assert!(up > down && up - down < 100, "{key}: {down}..{up}");
+        }
+        assert_eq!(r.next_deadline(), None);
+    }
+
+    #[test]
+    fn a_sequence_in_hold_mode_plays_once_per_click() {
+        let mut r = runner(vec![(
+            BTN_SIDE,
+            seq(&[&[KEY_1], &[KEY_2]], Mode::Hold, 1, 50),
+        )]);
+        let events = play(&mut r, 5.0);
+        assert_eq!(downs(&events), vec![(0, KEY_1), (50, KEY_2)]);
+        assert_eq!(events.iter().filter(|e| e.2 == 0).count(), 2);
+        assert_eq!(r.next_deadline(), None);
+    }
+
+    #[test]
+    fn toggle_loops_the_whole_sequence() {
+        let mut r = runner(vec![(
+            BTN_SIDE,
+            seq(&[&[KEY_1], &[KEY_2]], Mode::Toggle, 1, 100),
+        )]);
+        let events = play(&mut r, 0.45);
+        assert_eq!(
+            downs(&events),
+            vec![
+                (0, KEY_1),
+                (100, KEY_2),
+                (200, KEY_1),
+                (300, KEY_2),
+                (400, KEY_1)
+            ]
+        );
+        r.key(BTN_SIDE, 1, 0.46);
+        assert_eq!(r.next_deadline(), None);
+    }
+
+    #[test]
+    fn repeat_plays_the_sequence_count_times() {
+        let mut r = runner(vec![(
+            BTN_SIDE,
+            seq(&[&[KEY_1], &[KEY_2]], Mode::Repeat, 2, 100),
+        )]);
+        let events = play(&mut r, 5.0);
+        let keys: Vec<Code> = downs(&events).into_iter().map(|d| d.1).collect();
+        assert_eq!(keys, vec![KEY_1, KEY_2, KEY_1, KEY_2]);
+        assert_eq!(r.next_deadline(), None);
     }
 
     #[test]

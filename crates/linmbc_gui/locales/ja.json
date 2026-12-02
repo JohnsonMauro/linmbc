@@ -77,7 +77,8 @@
   "mapping.none": "変更なし",
   "mapping.left_blocked": "左ボタンはゲームのプロファイルでのみ変更できます。ゲーム外で変更するとデスクトップでクリックできなくなります。",
   "dialog.title": "設定：{button}",
-  "dialog.keys_help": "<b>入力できるもの</b><br>• 1つのキー：<code>E</code>、<code>F1</code>、<code>Space</code><br>• 同時に押すキー：<code>er</code> または <code>E+R</code><br>• 修飾キー付き：<code>Ctrl+2</code>、<code>Shift+A</code>、<code>Ctrl+er</code><br>• キー名（英語）：Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• キー名は文字より優先されます：<code>end</code> は End キーです。文字として入力するには <code>E+N+D</code> と入力します。<br>• または <b>記録</b> を押してキーを押します。<br>キー名は物理キー（US 配列）を表します。キーボード配列の設定はそのまま適用されます。",
+  "dialog.keys_help": "<b>入力できるもの</b><br>• 1つのキー：<code>E</code>、<code>F1</code>、<code>Space</code><br>• 同時に押すキー：<code>er</code> または <code>E+R</code><br>• 修飾キー付き：<code>Ctrl+2</code>、<code>Shift+A</code>、<code>Ctrl+er</code><br>• キー名（英語）：Ctrl, Shift, Alt, Super, Enter, Esc, Tab, Space, Backspace, Up, Down, Left, Right, F1–F24, Num 0–9, Right Ctrl<br>• キー名は文字より優先されます：<code>end</code> は End キーです。文字として入力するには <code>E+N+D</code> と入力します。<br>• 順番に: <code>1, 2, 3</code>（遅延は各キーの間隔）。カンマの後で <b>記録</b> するとステップを追加します。<br>• または <b>記録</b> を押してキーを押します。<br>キー名は物理キー（US 配列）を表します。キーボード配列の設定はそのまま適用されます。",
   "dialog.ok": "OK",
-  "dialog.cancel": "キャンセル"
+  "dialog.cancel": "キャンセル",
+  "dialog.delay_hint_steps": "あるステップから次のステップまでの時間。"
 }

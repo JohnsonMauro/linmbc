@@ -8,7 +8,7 @@ use linmbc_core::profile::{
 
 use crate::capture::KeyCapture;
 use crate::i18n::{tr, tr_with};
-use crate::keynames::{format_keys, parse_keys};
+use crate::keynames::{format_keys, format_steps, parse_steps};
 
 pub const MODES: [Mode; 4] = [Mode::Hold, Mode::Once, Mode::Toggle, Mode::Repeat];
 
@@ -64,17 +64,13 @@ pub enum Outcome {
 
 impl MappingForm {
     pub fn new(source: Code, action: Option<&Action>) -> Self {
-        let empty = Action::hold(Vec::new());
+        let empty = Action::sequence(Vec::new(), Mode::Hold, 1, Delay::default());
         let action = action.unwrap_or(&empty);
         let delay = action.delay;
         let low = delay.low_ms.max(MIN_TIMED_DELAY_MS);
         Self {
             source,
-            keys: if action.keys.is_empty() {
-                String::new()
-            } else {
-                format_keys(&action.keys)
-            },
+            keys: format_steps(&action.steps),
             mode: action.mode,
             count: action.count.max(2),
             random: delay.is_random(),
@@ -91,19 +87,50 @@ impl MappingForm {
 
     /// The action as entered, or `None` when it is not valid yet.
     pub fn result(&self) -> Option<Action> {
-        let keys = parse_keys(&self.keys).ok()?;
-        let delay = match self.mode {
+        let steps = parse_steps(&self.keys).ok()?;
+        // a sequence in hold mode would play once anyway: say so in the file
+        let mode = if self.mode == Mode::Hold && steps.len() > 1 {
+            Mode::Once
+        } else {
+            self.mode
+        };
+        let delay = match mode {
             Mode::Hold => Delay::default(),
             _ if self.random && self.low_ms > self.high_ms => return None,
             _ if self.random => Delay::range(self.low_ms, self.high_ms),
             _ => Delay::fixed(self.fixed_ms),
         };
-        let count = if self.mode == Mode::Repeat {
-            self.count
+        let count = if mode == Mode::Repeat { self.count } else { 1 };
+        Some(Action::sequence(steps, mode, count, delay))
+    }
+
+    /// Steps typed so far (several = a sequence), 1 while the field does not parse.
+    fn step_count(&self) -> usize {
+        parse_steps(&self.keys).map_or(1, |steps| steps.len())
+    }
+
+    /// The delay matters for timed modes and for any sequence (gap between steps).
+    pub fn delay_enabled(&self) -> bool {
+        self.mode != Mode::Hold || self.step_count() > 1
+    }
+
+    /// Record replaces the keys, or adds a step when the field ends with ",".
+    pub fn start_recording(&mut self) {
+        if !self.keys.trim_end().ends_with(',') {
+            self.keys.clear();
+        }
+        self.recording = Some(KeyCapture::default());
+    }
+
+    pub fn recorded(&mut self, combo: &[Code]) {
+        let typed = format_keys(combo);
+        let before = self.keys.trim_end();
+        self.keys = if before.is_empty() {
+            typed
         } else {
-            1
+            format!("{before} {typed}")
         };
-        Some(Action::timed(keys, self.mode, count, delay))
+        self.recording = None;
     }
 
     pub fn keys_error(&self) -> Option<String> {
@@ -111,7 +138,7 @@ impl MappingForm {
         if text.is_empty() || self.recording.is_some() {
             return None;
         }
-        parse_keys(text)
+        parse_steps(text)
             .err()
             .map(|e| tr_with("dialog.keys_invalid", &[("detail", &e.0)]))
     }
@@ -128,7 +155,7 @@ impl MappingForm {
             self.modes(ui);
             ui.add_space(6.0);
             self.delay(ui);
-            if matches!(self.mode, Mode::Toggle | Mode::Repeat) {
+            if self.result().is_some_and(|a| a.sends_several_inputs()) {
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("⚠ {}", tr("dialog.tos_warning"))).strong());
             }
@@ -173,8 +200,7 @@ impl MappingForm {
                 (i.modifiers, keys)
             });
             if let Some(combo) = capture.frame(modifiers, &keys) {
-                self.keys = format_keys(&combo);
-                self.recording = None;
+                self.recorded(&combo);
             }
             // keep Tab/Esc from moving the focus or closing the dialog while recording
             ui.input_mut(|i| {
@@ -193,8 +219,7 @@ impl MappingForm {
                 .desired_width(260.0);
             ui.add_enabled(self.recording.is_none(), edit);
             if ui.button(tr("dialog.record")).clicked() {
-                self.keys.clear();
-                self.recording = Some(KeyCapture::default());
+                self.start_recording();
             }
             ui.label(RichText::new("?").strong())
                 .on_hover_text(plain(&tr("dialog.keys_help")));
@@ -220,7 +245,7 @@ impl MappingForm {
     }
 
     fn delay(&mut self, ui: &mut egui::Ui) {
-        let timed = self.mode != Mode::Hold;
+        let timed = self.delay_enabled();
         ui.add_enabled_ui(timed, |ui| {
             ui.label(tr("dialog.delay"));
             ui.horizontal(|ui| {
@@ -235,7 +260,9 @@ impl MappingForm {
             });
         });
         if timed {
-            let hint = if self.mode == Mode::Once {
+            let hint = if self.step_count() > 1 {
+                "dialog.delay_hint_steps"
+            } else if self.mode == Mode::Once {
                 "dialog.delay_hint_once"
             } else {
                 "dialog.delay_hint_loop"
@@ -300,6 +327,41 @@ mod tests {
         form.low_ms = 900;
         form.high_ms = 100;
         assert_eq!(form.result(), None);
+    }
+
+    #[test]
+    fn a_sequence_is_saved_with_its_delay_and_never_as_a_plain_hold() {
+        let mut form = MappingForm::new(BTN_SIDE, None);
+        form.keys = "1, Ctrl+2".into();
+        form.fixed_ms = 150;
+        let steps = vec![vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2]];
+        // hold has no meaning for a sequence: it plays once per click
+        assert_eq!(
+            form.result(),
+            Some(Action::sequence(
+                steps.clone(),
+                Mode::Once,
+                1,
+                Delay::fixed(150)
+            ))
+        );
+        assert!(form.delay_enabled());
+        form.mode = Mode::Toggle;
+        let action = form.result().unwrap();
+        assert_eq!(action.steps, steps);
+        assert_eq!(MappingForm::new(BTN_SIDE, Some(&action)).keys, "1, Ctrl+2");
+    }
+
+    #[test]
+    fn record_after_a_comma_adds_a_step() {
+        let mut form = MappingForm::new(BTN_SIDE, None);
+        form.keys = "1,".into();
+        form.start_recording();
+        form.recorded(&[KEY_LEFTCTRL, KEY_2]);
+        assert_eq!(form.keys, "1, Ctrl+2");
+        form.start_recording(); // no trailing comma: replaces
+        form.recorded(&[KEY_2]);
+        assert_eq!(form.keys, "2");
     }
 
     #[test]

@@ -7,6 +7,7 @@
 //! [buttons]
 //! BTN_SIDE = "KEY_1"                       # shorthand: hold, like a plain remap
 //! BTN_EXTRA = { keys = "KEY_LEFTCTRL+KEY_2", mode = "repeat", count = 5, delay_ms = [100, 900] }
+//! BTN_MIDDLE = { keys = "KEY_1, KEY_2, KEY_3", mode = "toggle", delay_ms = 150 }
 //! ```
 //!
 //! `match` entries name a window class, resource name or whole title, any case
@@ -18,6 +19,10 @@
 //! long it stays down), toggle (tap every delay until clicked again), repeat
 //! (count taps, delay apart; clicking again cancels). `delay_ms` is a number or a
 //! `[min, max]` range sampled for every tap.
+//!
+//! "," in `keys` makes a sequence: the steps are tapped one after another,
+//! `delay_ms` apart. Hold and once play it once per click, toggle loops it,
+//! repeat plays it `count` times.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -26,6 +31,9 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::keys::{Code, Combo, code_of, format_combo, is_button, name_of, parse_combo};
+
+/// Separates the steps of a sequence in `keys`.
+pub const STEP_SEPARATOR: char = ',';
 use crate::random::Random;
 use crate::tomlw::{toml_str, toml_str_list, write_atomic};
 
@@ -112,7 +120,8 @@ impl Delay {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Action {
-    pub keys: Combo,
+    /// Keys pressed together, per step; one step for a plain remap.
+    pub steps: Vec<Combo>,
     pub mode: Mode,
     /// Taps per click, `Repeat` only.
     pub count: u32,
@@ -123,7 +132,7 @@ impl Action {
     /// A plain remap: the keys follow the button.
     pub fn hold(keys: Combo) -> Self {
         Self {
-            keys,
+            steps: vec![keys],
             mode: Mode::Hold,
             count: 1,
             delay: Delay::default(),
@@ -131,17 +140,32 @@ impl Action {
     }
 
     pub fn timed(keys: Combo, mode: Mode, count: u32, delay: Delay) -> Self {
+        Self::sequence(vec![keys], mode, count, delay)
+    }
+
+    pub fn sequence(steps: Vec<Combo>, mode: Mode, count: u32, delay: Delay) -> Self {
         Self {
-            keys,
+            steps,
             mode,
             count,
             delay,
         }
     }
 
+    /// The keys follow the button (one step in hold mode); everything else is
+    /// played over time.
+    pub fn is_plain_hold(&self) -> bool {
+        self.mode == Mode::Hold && self.steps.len() == 1
+    }
+
+    /// Played once per click, whatever the delay (once, or a sequence in hold mode).
+    pub fn plays_once(&self) -> bool {
+        matches!(self.mode, Mode::Once | Mode::Hold)
+    }
+
     /// Turbo/macro-like: games with strict `ToS` may forbid these.
     pub fn sends_several_inputs(&self) -> bool {
-        matches!(self.mode, Mode::Toggle | Mode::Repeat)
+        self.steps.len() > 1 || matches!(self.mode, Mode::Toggle | Mode::Repeat)
     }
 }
 
@@ -213,7 +237,15 @@ fn parse_buttons(table: &Table) -> Result<BTreeMap<Code, Action>, ProfileError> 
 
 fn parse_action(value: &Value) -> Result<Action, String> {
     let table = match value {
-        Value::String(keys) => return Ok(Action::hold(parse_combo(keys).map_err(|e| e.0)?)),
+        // a shorthand sequence gets the default delay as its gap
+        Value::String(keys) => {
+            return Ok(Action::sequence(
+                parse_steps(keys)?,
+                Mode::Hold,
+                1,
+                Delay::default(),
+            ));
+        }
         Value::Table(table) => table,
         _ => return Err(r#"expected "KEY_1" or { keys = "KEY_1", mode = ... }"#.into()),
     };
@@ -241,13 +273,19 @@ fn parse_action(value: &Value) -> Result<Action, String> {
         }
         Some(_) => return Err(count_error()),
     };
-    let delay = parse_delay(table.get("delay_ms"), mode)?;
-    Ok(Action::timed(
-        parse_combo(keys).map_err(|e| e.0)?,
-        mode,
-        count,
-        delay,
-    ))
+    let steps = parse_steps(keys)?;
+    let delay = parse_delay(
+        table.get("delay_ms"),
+        mode == Mode::Hold && steps.len() == 1,
+    )?;
+    Ok(Action::sequence(steps, mode, count, delay))
+}
+
+/// `"KEY_1, KEY_LEFTCTRL+KEY_2"` -> one combo per step.
+fn parse_steps(text: &str) -> Result<Vec<Combo>, String> {
+    text.split(STEP_SEPARATOR)
+        .map(|step| parse_combo(step).map_err(|e| e.0))
+        .collect()
 }
 
 fn mode_error() -> String {
@@ -259,7 +297,8 @@ fn count_error() -> String {
     format!("count must be a whole number from 1 to {MAX_COUNT}")
 }
 
-fn parse_delay(value: Option<&Value>, mode: Mode) -> Result<Delay, String> {
+/// `plain_hold`: the keys follow the button, so the delay is unused and may be 0.
+fn parse_delay(value: Option<&Value>, plain_hold: bool) -> Result<Delay, String> {
     let shape_error = || "delay_ms must be a number or [min, max]".to_owned();
     let (low, high) = match value {
         None => (i64::from(DEFAULT_DELAY_MS), i64::from(DEFAULT_DELAY_MS)),
@@ -270,11 +309,7 @@ fn parse_delay(value: Option<&Value>, mode: Mode) -> Result<Delay, String> {
         },
         Some(_) => return Err(shape_error()),
     };
-    let minimum = if mode == Mode::Hold {
-        0
-    } else {
-        MIN_TIMED_DELAY_MS
-    };
+    let minimum = if plain_hold { 0 } else { MIN_TIMED_DELAY_MS };
     if !(i64::from(minimum) <= low && low <= high && high <= i64::from(MAX_DELAY_MS)) {
         return Err(format!(
             "delay_ms must satisfy {minimum} <= min <= max <= {MAX_DELAY_MS}"
@@ -288,7 +323,13 @@ fn parse_delay(value: Option<&Value>, mode: Mode) -> Result<Delay, String> {
 // --- writing ----------------------------------------------------------------
 
 fn dump_action(action: &Action) -> Result<String, ProfileError> {
-    let keys = toml_str(&format_combo(&action.keys).map_err(|e| ProfileError(e.0))?);
+    let steps = action
+        .steps
+        .iter()
+        .map(|step| format_combo(step))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| ProfileError(e.0))?;
+    let keys = toml_str(&steps.join(&format!("{STEP_SEPARATOR} ")));
     if action.mode == Mode::Hold && action.delay == Delay::default() {
         return Ok(keys);
     }
@@ -369,6 +410,55 @@ BTN_MIDDLE = { keys = "KEY_Q", mode = "toggle", delay_ms = 50 }
             p.buttons[&BTN_MIDDLE],
             Action::timed(vec![KEY_Q], Mode::Toggle, 1, Delay::fixed(50))
         );
+    }
+
+    #[test]
+    fn a_comma_separates_the_steps_of_a_sequence() {
+        let p = loads(
+            "name = \"x\"\n[buttons]\n\
+             BTN_SIDE = { keys = \"KEY_1, KEY_LEFTCTRL+KEY_2,KEY_Q\", mode = \"once\", delay_ms = 120 }",
+        )
+        .unwrap();
+        assert_eq!(
+            p.buttons[&BTN_SIDE].steps,
+            vec![vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2], vec![KEY_Q]]
+        );
+        assert!(p.buttons[&BTN_SIDE].sends_several_inputs());
+    }
+
+    #[test]
+    fn a_sequence_round_trips_with_comma_and_space() {
+        let p = Profile {
+            name: "x".into(),
+            buttons: BTreeMap::from([(
+                BTN_SIDE,
+                Action::sequence(
+                    vec![vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2]],
+                    Mode::Toggle,
+                    1,
+                    Delay::fixed(200),
+                ),
+            )]),
+            ..Profile::default()
+        };
+        let text = dumps(&p).unwrap();
+        assert!(
+            text.contains(r#"keys = "KEY_1, KEY_LEFTCTRL+KEY_2""#),
+            "{text}"
+        );
+        assert_eq!(loads(&text), Ok(p));
+    }
+
+    #[test]
+    fn a_sequence_needs_a_gap_between_steps_even_in_hold_mode() {
+        let shorthand =
+            "name = \"x\"\n[buttons]\nBTN_SIDE = { keys = \"KEY_1, KEY_2\", delay_ms = 0 }";
+        let error = loads(shorthand).unwrap_err().0;
+        assert!(error.contains("delay_ms"), "{error}");
+        for empty in ["KEY_1,", ", KEY_1", "KEY_1,,KEY_2"] {
+            let text = format!("name = \"x\"\n[buttons]\nBTN_SIDE = \"{empty}\"");
+            assert!(loads(&text).is_err(), "{empty}");
+        }
     }
 
     #[test]
