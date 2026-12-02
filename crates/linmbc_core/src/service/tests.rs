@@ -104,6 +104,8 @@ struct World {
     mice: Vec<MouseNode>,
     /// Nodes whose buttons are down when grabbed.
     held: HashSet<String>,
+    /// Nodes another program holds: key -> error.
+    busy: HashMap<String, String>,
     grabs: Vec<Shared>,
     logs: Vec<String>,
     buttons: Vec<(String, String, i32)>,
@@ -124,6 +126,9 @@ impl Devices for FakeDevices {
         let mut world = self.0.borrow_mut();
         if world.held.contains(&node.key()) {
             return Err(OpenError::ButtonsHeld);
+        }
+        if let Some(error) = world.busy.get(&node.key()) {
+            return Err(OpenError::Io(error.clone()));
         }
         let state = Rc::new(RefCell::new(GrabState {
             node: node.clone(),
@@ -273,6 +278,56 @@ fn mouse_with_a_button_held_is_grabbed_at_a_later_rescan() {
     h.world.borrow_mut().held.clear();
     h.service.rescan();
     assert_eq!(h.open_nodes(), vec!["WL MOUSE"]);
+}
+
+#[test]
+fn a_busy_mouse_is_logged_once_until_its_error_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(&dir, vec![wl()]);
+    let busy = |h: &Harness, error: &str| {
+        h.world
+            .borrow_mut()
+            .busy
+            .insert(wl().key(), error.to_owned());
+    };
+    let cannot = |h: &Harness| {
+        h.logs()
+            .iter()
+            .filter(|l| l.contains("cannot grab"))
+            .count()
+    };
+    busy(&h, "Device or resource busy");
+    h.service.set_enabled(true);
+    h.service.rescan();
+    h.service.rescan();
+    assert_eq!(cannot(&h), 1);
+    busy(&h, "Permission denied");
+    h.service.rescan();
+    assert_eq!(cannot(&h), 2);
+    h.world.borrow_mut().busy.clear();
+    h.service.rescan();
+    assert_eq!(h.open_nodes(), vec!["WL MOUSE"]);
+}
+
+#[test]
+fn a_busy_mouse_that_comes_back_is_logged_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(&dir, vec![wl()]);
+    h.world
+        .borrow_mut()
+        .busy
+        .insert(wl().key(), "Device or resource busy".into());
+    h.service.set_enabled(true);
+    h.world.borrow_mut().mice.clear(); // unplugged
+    h.service.rescan();
+    h.world.borrow_mut().mice.push(wl()); // plugged back, still busy
+    h.service.rescan();
+    let cannot = h
+        .logs()
+        .iter()
+        .filter(|l| l.contains("cannot grab"))
+        .count();
+    assert_eq!(cannot, 2);
 }
 
 #[test]

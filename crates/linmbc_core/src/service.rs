@@ -131,6 +131,9 @@ pub struct Service<D: Devices, E: Events> {
     grabs: BTreeMap<String, Box<dyn Grab>>,
     /// Mice not grabbed yet: a button was held.
     waiting: HashSet<String>,
+    /// Mice that could not be opened, with the error last logged: logged again
+    /// only when it changes, not at every rescan.
+    failing: HashMap<String, String>,
     detected: Vec<MouseNode>,
     /// The GUI should be told (`take_changed`).
     changed: bool,
@@ -161,6 +164,7 @@ impl<D: Devices, E: Events> Service<D, E> {
             active: String::new(),
             grabs: BTreeMap::new(),
             waiting: HashSet::new(),
+            failing: HashMap::new(),
             detected: Vec::new(),
             changed: false,
         }
@@ -530,6 +534,9 @@ impl<D: Devices, E: Events> Service<D, E> {
         for key in stale {
             self.drop_grab(&key);
         }
+        // A mouse that went away is reported afresh if it comes back.
+        self.waiting.retain(|k| wanted_keys.contains(k));
+        self.failing.retain(|k, _| wanted_keys.contains(k));
         for node in wanted {
             if !self.grabs.contains_key(&node.key()) {
                 self.open(&node);
@@ -545,6 +552,7 @@ impl<D: Devices, E: Events> Service<D, E> {
         match self.devices.open(node, self.actions()) {
             Ok(grab) => {
                 self.waiting.remove(&key);
+                self.failing.remove(&key);
                 self.events
                     .log(&format!("{}: grabbed {}", node.name, node.path));
                 self.grabs.insert(key, grab);
@@ -558,10 +566,13 @@ impl<D: Devices, E: Events> Service<D, E> {
                 }
             }
             Err(OpenError::Io(error)) => {
-                self.events.log(&format!(
-                    "{}: cannot grab {} ({error})",
-                    node.name, node.path
-                ));
+                if self.failing.get(&key) != Some(&error) {
+                    self.events.log(&format!(
+                        "{}: cannot grab {} ({error}); retrying quietly",
+                        node.name, node.path
+                    ));
+                    self.failing.insert(key, error);
+                }
             }
         }
     }
