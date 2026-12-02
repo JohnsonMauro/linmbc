@@ -42,6 +42,7 @@ pub enum Command {
     /// "" = automatic (by window).
     SetProfileLock(String, oneshot::Sender<Result<(), String>>),
     NextProfile(oneshot::Sender<()>),
+    ToggleEnabled(oneshot::Sender<()>),
     SetActiveWindow {
         class: String,
         name: String,
@@ -63,14 +64,15 @@ pub enum DaemonError {
     Stopping(String),
 }
 
-/// The served object: forwards each call to the main loop.
-#[derive(Debug)]
-pub struct Daemon {
+/// Hands commands to the main loop from zbus's thread (the D-Bus interface, the
+/// tray, the shortcuts) and waits for the answer without blocking that thread.
+#[derive(Debug, Clone)]
+pub struct Mailbox {
     commands: mpsc::Sender<Command>,
     wake: Arc<UnixStream>,
 }
 
-impl Daemon {
+impl Mailbox {
     pub fn new(commands: mpsc::Sender<Command>, wake: UnixStream) -> Self {
         Self {
             commands,
@@ -78,7 +80,7 @@ impl Daemon {
         }
     }
 
-    async fn ask<T>(
+    pub async fn ask<T>(
         &self,
         make: impl FnOnce(oneshot::Sender<T>) -> Command,
     ) -> Result<T, DaemonError> {
@@ -88,6 +90,25 @@ impl Daemon {
         // a full socket already holds a wake-up byte; nothing else can fail here
         let _ = (&*self.wake).write(&[1]);
         answer.await.map_err(|_| stopping())
+    }
+}
+
+/// The served object: forwards each call to the main loop.
+#[derive(Debug)]
+pub struct Daemon {
+    mailbox: Mailbox,
+}
+
+impl Daemon {
+    pub fn new(mailbox: Mailbox) -> Self {
+        Self { mailbox }
+    }
+
+    async fn ask<T>(
+        &self,
+        make: impl FnOnce(oneshot::Sender<T>) -> Command,
+    ) -> Result<T, DaemonError> {
+        self.mailbox.ask(make).await
     }
 }
 

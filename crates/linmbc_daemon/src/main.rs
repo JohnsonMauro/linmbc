@@ -2,11 +2,13 @@
 //!
 //! Runs as the systemd user unit `linmbc.service`, or from a terminal. On KDE it
 //! loads a small `KWin` script that reports the focused window, for automatic
-//! profile switching. Ctrl+C (or SIGTERM/SIGHUP) releases every mouse.
+//! profile switching, and it shows a tray icon (`StatusNotifierItem`). Ctrl+C (or
+//! SIGTERM/SIGHUP) releases every mouse.
 
 mod bus;
 mod evdev_io;
 mod logger;
+mod tray;
 
 use std::cell::RefCell;
 use std::io::{self, Read};
@@ -23,9 +25,10 @@ use linmbc_core::service::{Events, Service};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
-use crate::bus::{BUS_NAME, Command, Daemon, KWIN_SCRIPT, OBJECT_PATH, Signals};
+use crate::bus::{BUS_NAME, Command, Daemon, KWIN_SCRIPT, Mailbox, OBJECT_PATH, Signals};
 use crate::evdev_io::EvdevDevices;
 use crate::logger::Logger;
+use crate::tray::{ITEM_PATH, MENU_PATH, Tray, TrayState};
 
 const RESCAN_SECONDS: f64 = 2.0;
 
@@ -77,6 +80,8 @@ struct Daemonized {
     logger: Rc<RefCell<Logger>>,
     signals: Signals,
     log_path: String,
+    tray: Tray,
+    connection: zbus::Connection,
 }
 
 impl Daemonized {
@@ -95,6 +100,14 @@ impl Daemonized {
     fn notify(&mut self) {
         if self.service.take_changed() {
             self.signals.state_changed(&self.state_json());
+            let state = self.service.state();
+            let shown = TrayState {
+                enabled: state.enabled,
+                profiles: state.profiles.into_iter().map(|p| p.name).collect(),
+                locked: state.locked_profile,
+                active: state.active_profile,
+            };
+            self.tray.update(&self.connection, shown);
         }
     }
 
@@ -121,6 +134,12 @@ impl Daemonized {
             }
             Command::NextProfile(done) => {
                 self.service.next_profile();
+                self.notify();
+                let _ = done.send(());
+            }
+            Command::ToggleEnabled(done) => {
+                let enabled = self.service.state().enabled;
+                self.service.set_enabled(!enabled);
                 self.notify();
                 let _ = done.send(());
             }
@@ -269,6 +288,9 @@ fn main() -> ExitCode {
     };
 
     let (command_tx, command_rx) = mpsc::channel();
+    let mailbox = Mailbox::new(command_tx, wake_tx);
+    let tray = Tray::new();
+    let (tray_item, tray_menu) = tray.objects(&mailbox);
     let built = zbus::block_on(
         zbus::connection::Builder::session()
             .name(BUS_NAME)
@@ -276,7 +298,9 @@ fn main() -> ExitCode {
             // keeps its grabs; refuse instead, like the Python daemon
             .allow_name_replacements(false)
             .replace_existing_names(false)
-            .serve_at(OBJECT_PATH, Daemon::new(command_tx, wake_tx))
+            .serve_at(OBJECT_PATH, Daemon::new(mailbox))
+            .serve_at(ITEM_PATH, tray_item)
+            .serve_at(MENU_PATH, tray_menu)
             .build(),
     );
     let connection = match built {
@@ -309,6 +333,8 @@ fn main() -> ExitCode {
         logger: Rc::clone(&logger),
         signals,
         log_path,
+        tray,
+        connection: connection.clone(),
     };
 
     daemon.log(&format!("linmbc-daemon started (log: {})", daemon.log_path));
@@ -326,6 +352,13 @@ fn main() -> ExitCode {
             false
         }
     };
+
+    daemon.notify(); // the tray's first state, before the icon is shown
+    match tray::register(&connection) {
+        Ok(()) => daemon.log("tray icon shown"),
+        Err(message) => daemon.log(&message),
+    }
+    tray::keep_registered(connection.clone());
 
     let outcome = daemon.run(&command_rx, &wake_rx, &stop);
 
