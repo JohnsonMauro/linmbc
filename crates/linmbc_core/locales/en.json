@@ -89,5 +89,15 @@
   "tray.open": "Open LinMBC",
   "tray.quit": "Quit (the mouse goes back to normal)",
   "shortcut.toggle": "Turn remapping on or off",
-  "shortcut.next_profile": "Next profile (then automatic)"
+  "shortcut.next_profile": "Next profile (then automatic)",
+  "button.BTN_0": "Extra 1",
+  "button.BTN_1": "Extra 2",
+  "button.BTN_2": "Extra 3",
+  "button.BTN_3": "Extra 4",
+  "button.BTN_4": "Extra 5",
+  "button.BTN_5": "Extra 6",
+  "button.BTN_6": "Extra 7",
+  "button.BTN_7": "Extra 8",
+  "button.BTN_8": "Extra 9",
+  "button.BTN_9": "Extra 10"
 }

@@ -18,7 +18,7 @@ use serde::Serialize;
 use crate::config::{Config, load_config, save_config};
 use crate::devices::MouseNode;
 use crate::keys::Code;
-use crate::keys::code::{BTN_LEFT, BTN_TASK};
+use crate::keys::code::{BTN_LEFT, BTN_MISC, BTN_TASK};
 use crate::keys::display_name;
 use crate::profile::{Action, Profile, load, match_title};
 use crate::translator::ButtonRecord;
@@ -436,12 +436,13 @@ impl<D: Devices, E: Events> Service<D, E> {
         self.detected.iter().filter(|n| !n.on_keyboard)
     }
 
-    /// Mouse buttons (`BTN_LEFT..=BTN_TASK`) any detected mouse declares, in code order.
+    /// Mouse buttons (`BTN_0..=BTN_9`, `BTN_LEFT..=BTN_TASK`) any detected mouse
+    /// declares, in code order.
     fn detected_buttons(&self) -> Vec<Code> {
         let codes: BTreeSet<Code> = self
             .pointing_devices()
             .flat_map(|n| n.keys.iter().copied())
-            .filter(|c| (BTN_LEFT..=BTN_TASK).contains(c))
+            .filter(|c| (BTN_MISC..=BTN_MISC + 9).contains(c) || (BTN_LEFT..=BTN_TASK).contains(c))
             .collect();
         codes.into_iter().collect()
     }

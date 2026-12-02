@@ -15,17 +15,14 @@ use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, BusType, InputEvent, InputId, KeyCode, RelativeAxisCode};
 use linmbc_core::actions::ActionRunner;
 use linmbc_core::devices::{MouseNode, SYSFS_ROOT, find_mice};
-use linmbc_core::keys::code::{BTN_LEFT, BTN_TASK};
 use linmbc_core::keys::{Code, keyboard_keys};
 use linmbc_core::profile::Action;
 use linmbc_core::service::{Devices, Grab, GrabError, OpenError};
 use linmbc_core::translator::{
-    ButtonRecord, Clock, EV_SYN, FrameTranslator, InEvent, OutEvent, Target,
+    ButtonRecord, Clock, EV_SYN, FrameTranslator, InEvent, OutEvent, Target, VIRTUAL_MOUSE_AXES,
+    VIRTUAL_MOUSE_BUTTONS,
 };
 
-/// `REL_X, REL_Y, REL_HWHEEL, REL_WHEEL, REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES`: static
-/// virtual-mouse capabilities, so hotplugged mice never need a new device.
-const MOUSE_AXES: [u16; 6] = [0, 1, 6, 8, 11, 12];
 /// python-evdev's `UInput` defaults: a different id would look like a new device
 /// to `KWin`, and per-device settings (pointer speed) would not follow.
 const VIRTUAL_ID: (u16, u16, u16) = (1, 1, 1);
@@ -43,9 +40,12 @@ pub struct UInputSink {
 impl UInputSink {
     pub fn new() -> io::Result<Self> {
         let id = InputId::new(BusType::BUS_USB, VIRTUAL_ID.0, VIRTUAL_ID.1, VIRTUAL_ID.2);
-        let buttons: AttributeSet<KeyCode> = (BTN_LEFT..=BTN_TASK).map(KeyCode::new).collect();
-        let axes: AttributeSet<RelativeAxisCode> =
-            MOUSE_AXES.iter().map(|&a| RelativeAxisCode(a)).collect();
+        // static capabilities, so hotplugged mice never need a new device
+        let buttons: AttributeSet<KeyCode> = VIRTUAL_MOUSE_BUTTONS.map(KeyCode::new).collect();
+        let axes: AttributeSet<RelativeAxisCode> = VIRTUAL_MOUSE_AXES
+            .iter()
+            .map(|&a| RelativeAxisCode(a))
+            .collect();
         let mouse = VirtualDevice::builder()?
             .name("LinMBC virtual mouse")
             .input_id(id.clone())

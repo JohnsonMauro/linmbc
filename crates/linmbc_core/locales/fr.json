@@ -89,5 +89,15 @@
   "tray.open": "Ouvrir LinMBC",
   "tray.quit": "Quitter (la souris redevient normale)",
   "shortcut.toggle": "Activer ou désactiver la réaffectation",
-  "shortcut.next_profile": "Profil suivant (puis automatique)"
+  "shortcut.next_profile": "Profil suivant (puis automatique)",
+  "button.BTN_0": "Supplémentaire 1",
+  "button.BTN_1": "Supplémentaire 2",
+  "button.BTN_2": "Supplémentaire 3",
+  "button.BTN_3": "Supplémentaire 4",
+  "button.BTN_4": "Supplémentaire 5",
+  "button.BTN_5": "Supplémentaire 6",
+  "button.BTN_6": "Supplémentaire 7",
+  "button.BTN_7": "Supplémentaire 8",
+  "button.BTN_8": "Supplémentaire 9",
+  "button.BTN_9": "Supplémentaire 10"
 }

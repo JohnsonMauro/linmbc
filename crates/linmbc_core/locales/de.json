@@ -89,5 +89,15 @@
   "tray.open": "LinMBC öffnen",
   "tray.quit": "Beenden (die Maus verhält sich wieder normal)",
   "shortcut.toggle": "Neubelegung ein- oder ausschalten",
-  "shortcut.next_profile": "Nächstes Profil (danach automatisch)"
+  "shortcut.next_profile": "Nächstes Profil (danach automatisch)",
+  "button.BTN_0": "Zusatz 1",
+  "button.BTN_1": "Zusatz 2",
+  "button.BTN_2": "Zusatz 3",
+  "button.BTN_3": "Zusatz 4",
+  "button.BTN_4": "Zusatz 5",
+  "button.BTN_5": "Zusatz 6",
+  "button.BTN_6": "Zusatz 7",
+  "button.BTN_7": "Zusatz 8",
+  "button.BTN_8": "Zusatz 9",
+  "button.BTN_9": "Zusatz 10"
 }

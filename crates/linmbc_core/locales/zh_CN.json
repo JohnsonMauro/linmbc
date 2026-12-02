@@ -89,5 +89,15 @@
   "tray.open": "打开 LinMBC",
   "tray.quit": "退出（鼠标恢复正常）",
   "shortcut.toggle": "开启或关闭重映射",
-  "shortcut.next_profile": "下一个配置（之后为自动）"
+  "shortcut.next_profile": "下一个配置（之后为自动）",
+  "button.BTN_0": "额外 1",
+  "button.BTN_1": "额外 2",
+  "button.BTN_2": "额外 3",
+  "button.BTN_3": "额外 4",
+  "button.BTN_4": "额外 5",
+  "button.BTN_5": "额外 6",
+  "button.BTN_6": "额外 7",
+  "button.BTN_7": "额外 8",
+  "button.BTN_8": "额外 9",
+  "button.BTN_9": "额外 10"
 }

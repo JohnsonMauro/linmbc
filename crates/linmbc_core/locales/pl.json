@@ -89,5 +89,15 @@
   "tray.open": "Otwórz LinMBC",
   "tray.quit": "Zakończ (mysz wraca do normalnego działania)",
   "shortcut.toggle": "Włącz lub wyłącz przemapowanie",
-  "shortcut.next_profile": "Następny profil (potem automatycznie)"
+  "shortcut.next_profile": "Następny profil (potem automatycznie)",
+  "button.BTN_0": "Dodatkowy 1",
+  "button.BTN_1": "Dodatkowy 2",
+  "button.BTN_2": "Dodatkowy 3",
+  "button.BTN_3": "Dodatkowy 4",
+  "button.BTN_4": "Dodatkowy 5",
+  "button.BTN_5": "Dodatkowy 6",
+  "button.BTN_6": "Dodatkowy 7",
+  "button.BTN_7": "Dodatkowy 8",
+  "button.BTN_8": "Dodatkowy 9",
+  "button.BTN_9": "Dodatkowy 10"
 }

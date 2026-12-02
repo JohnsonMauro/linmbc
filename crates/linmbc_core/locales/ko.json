@@ -89,5 +89,15 @@
   "tray.open": "LinMBC 열기",
   "tray.quit": "종료 (마우스가 원래대로 돌아갑니다)",
   "shortcut.toggle": "재지정 켜기/끄기",
-  "shortcut.next_profile": "다음 프로필 (마지막 뒤에는 자동)"
+  "shortcut.next_profile": "다음 프로필 (마지막 뒤에는 자동)",
+  "button.BTN_0": "추가 1",
+  "button.BTN_1": "추가 2",
+  "button.BTN_2": "추가 3",
+  "button.BTN_3": "추가 4",
+  "button.BTN_4": "추가 5",
+  "button.BTN_5": "추가 6",
+  "button.BTN_6": "추가 7",
+  "button.BTN_7": "추가 8",
+  "button.BTN_8": "추가 9",
+  "button.BTN_9": "추가 10"
 }

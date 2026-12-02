@@ -936,3 +936,19 @@ fn next_profile_locks_each_profile_in_turn_then_goes_back_to_automatic() {
     assert_eq!(seen, vec!["Desktop", "Diablo4", "Last Epoch", ""]);
     assert_eq!(h.active(), "Last Epoch"); // automatic again: the focused game
 }
+
+#[test]
+fn extra_buttons_of_the_btn_misc_block_get_rows_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut many = wl();
+    many.keys = [BTN_LEFT, BTN_RIGHT, BTN_MISC, BTN_MISC + 9, BTN_MISC + 10]
+        .into_iter()
+        .collect();
+    let mut h = Harness::new(&dir, vec![many]);
+    h.service.start();
+    // BTN_0..BTN_9 are buttons on such mice; 0x10a.. is not a named button
+    assert_eq!(
+        h.service.state().buttons,
+        vec!["BTN_0", "BTN_9", "BTN_LEFT", "BTN_RIGHT"]
+    );
+}

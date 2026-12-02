@@ -89,5 +89,15 @@
   "tray.open": "Открыть LinMBC",
   "tray.quit": "Выйти (мышь вернётся к обычной работе)",
   "shortcut.toggle": "Включить или выключить переназначение",
-  "shortcut.next_profile": "Следующий профиль (затем автоматически)"
+  "shortcut.next_profile": "Следующий профиль (затем автоматически)",
+  "button.BTN_0": "Доп. 1",
+  "button.BTN_1": "Доп. 2",
+  "button.BTN_2": "Доп. 3",
+  "button.BTN_3": "Доп. 4",
+  "button.BTN_4": "Доп. 5",
+  "button.BTN_5": "Доп. 6",
+  "button.BTN_6": "Доп. 7",
+  "button.BTN_7": "Доп. 8",
+  "button.BTN_8": "Доп. 9",
+  "button.BTN_9": "Доп. 10"
 }

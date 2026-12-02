@@ -89,5 +89,15 @@
   "tray.open": "LinMBC を開く",
   "tray.quit": "終了（マウスは元の動作に戻ります）",
   "shortcut.toggle": "割り当てのオン／オフ",
-  "shortcut.next_profile": "次のプロファイル（最後の後は自動）"
+  "shortcut.next_profile": "次のプロファイル（最後の後は自動）",
+  "button.BTN_0": "追加 1",
+  "button.BTN_1": "追加 2",
+  "button.BTN_2": "追加 3",
+  "button.BTN_3": "追加 4",
+  "button.BTN_4": "追加 5",
+  "button.BTN_5": "追加 6",
+  "button.BTN_6": "追加 7",
+  "button.BTN_7": "追加 8",
+  "button.BTN_8": "追加 9",
+  "button.BTN_9": "追加 10"
 }

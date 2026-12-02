@@ -365,6 +365,16 @@ mod tests {
     }
 
     #[test]
+    fn every_button_the_daemon_lists_has_a_label_in_every_language() {
+        for code in (0x100..=0x109).chain(0x110..=0x117) {
+            let key = format!("button.{}", name_of(code).unwrap());
+            for (language, _, _) in crate::i18n::LANGUAGES {
+                assert_ne!(crate::i18n::tr_in(language, &key), key, "{language} {key}");
+            }
+        }
+    }
+
+    #[test]
     fn help_text_loses_its_markup() {
         assert_eq!(
             plain("<b>What</b><br>• <code>E</code> &amp; F1"),

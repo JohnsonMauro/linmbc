@@ -11,6 +11,14 @@ use crate::remap::Output;
 pub const EV_SYN: u16 = 0;
 pub const EV_KEY: u16 = 1;
 pub const EV_REL: u16 = 2;
+
+/// Buttons the virtual mouse declares: the `BTN_MISC` (`BTN_0..BTN_9`) and
+/// `BTN_MOUSE` blocks. uinput drops undeclared codes, so a grabbed mouse's
+/// button outside them would vanish.
+pub const VIRTUAL_MOUSE_BUTTONS: std::ops::RangeInclusive<Code> = 0x100..=0x11f;
+/// Relative axes the virtual mouse declares: every `REL_*` from `REL_X` to
+/// `REL_HWHEEL_HI_RES` except `REL_RESERVED` (0x0a).
+pub const VIRTUAL_MOUSE_AXES: [u16; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12];
 pub const EV_MSC: u16 = 4;
 pub const SYN_REPORT: u16 = 0;
 
@@ -396,5 +404,23 @@ mod tests {
             ]
         );
         assert_eq!(tr.next_deadline(), None);
+    }
+
+    #[test]
+    fn every_mouse_button_and_axis_a_mouse_can_send_is_declared_on_the_virtual_mouse() {
+        // uinput drops codes the device did not declare: a grabbed mouse's
+        // BTN_0 or REL_DIAL would vanish silently
+        for code in 0x100..=0x11f {
+            if is_button(code) {
+                assert_eq!(route(code, 1).target, Target::Mouse, "{code:#x}");
+                assert!(VIRTUAL_MOUSE_BUTTONS.contains(&code), "{code:#x}");
+            }
+        }
+        for axis in 0..=0x0c_u16 {
+            if axis != 0x0a {
+                assert!(VIRTUAL_MOUSE_AXES.contains(&axis), "REL {axis:#x}");
+            }
+        }
+        assert!(!VIRTUAL_MOUSE_AXES.contains(&0x0a)); // REL_RESERVED
     }
 }
