@@ -3,7 +3,7 @@
 //! Classification reads sysfs capability bitmaps only, so keyboard nodes are never
 //! opened. A node is a mouse when it has `BTN_LEFT` + `REL_X`/`REL_Y` and declares no
 //! keyboard keys (codes below `BTN_MISC` other than `KEY_UNKNOWN`). uinput devices
-//! (including `LinMBC`'s own output) are skipped.
+//! (including `LinMBC`'s own output) are skipped; Bluetooth LE mice (uhid) are not.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -66,7 +66,10 @@ fn read(path: &Path) -> String {
 fn classify(event_dir: &Path) -> Option<MouseNode> {
     let dev = event_dir.join("device");
     let resolved = dev.canonicalize().unwrap_or_else(|_| dev.clone());
-    if resolved.to_string_lossy().contains("/virtual/") {
+    // uinput devices (ours, other remappers) hang under devices/virtual/input. Not
+    // all of /virtual/: BlueZ creates Bluetooth LE mice through uhid, under
+    // devices/virtual/misc/uhid/ (kernel uhid.c sets the uhid misc device as parent).
+    if resolved.to_string_lossy().contains("/devices/virtual/input/") {
         return None;
     }
     let keys = bits(&read(&dev.join("capabilities/key")));
@@ -154,6 +157,8 @@ mod tests {
         vendor: &'a str,
         product: &'a str,
         virtual_: bool,
+        /// Bluetooth LE (HID over GATT): `BlueZ` creates it through uhid.
+        uhid: bool,
         hid: Option<&'a str>,
     }
 
@@ -167,6 +172,7 @@ mod tests {
                 vendor: "36a7",
                 product: "a868",
                 virtual_: false,
+                uhid: false,
                 hid: None,
             }
         }
@@ -180,6 +186,8 @@ mod tests {
         fn add(&self, root: &Path) {
             let parent = if self.virtual_ {
                 "virtual/input".to_owned()
+            } else if self.uhid {
+                format!("virtual/misc/uhid/0005:046D:B023.0007/{}/input", self.event)
             } else {
                 format!(
                     "pci0000:00/usb1/1-1/{}/input",
@@ -228,6 +236,18 @@ mod tests {
         assert_eq!(mice[0].usb_id(), "36a7:a868");
         assert_eq!(mice[0].name, "WL MOUSE");
         assert!(mice[0].keys.contains(&BTN_LEFT) && mice[0].keys.contains(&KEY_UNKNOWN));
+    }
+
+    #[test]
+    fn a_bluetooth_le_mouse_under_uhid_is_a_mouse_but_uinput_devices_are_not() {
+        let root = tempfile::tempdir().unwrap();
+        let mut ble = Node::new("event40", "MX Anywhere 3 Mouse", MOUSE_KEYS).pointer();
+        ble.uhid = true;
+        ble.add(root.path());
+        let mut ours = Node::new("event30", "LinMBC virtual mouse", MOUSE_KEYS).pointer();
+        ours.virtual_ = true;
+        ours.add(root.path());
+        assert_eq!(paths(&find_mice(None, root.path())), vec!["/dev/input/event40"]);
     }
 
     #[test]
