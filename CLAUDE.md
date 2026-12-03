@@ -89,15 +89,16 @@ reference them from tracked code.
 ## Commands
 
 ```bash
-# Prefix for anything heavy on this machine (the user may be playing):
-CAP='systemd-run --user --scope --quiet -p MemoryHigh=3G -p MemoryMax=4G -p CPUWeight=1 -p IOWeight=1 -E CARGO_BUILD_JOBS=2 nice -n 19 ionice -c3'
+# Prefix for anything heavy on this machine (the user may be playing). An array:
+# zsh (the login shell here) does not split a plain string variable into words.
+CAP=(systemd-run --user --scope --quiet -p MemoryHigh=3G -p MemoryMax=4G -p CPUWeight=1 -p IOWeight=1 -E CARGO_BUILD_JOBS=2 nice -n 19 ionice -c3)
 
-$CAP cargo fmt --all --check && $CAP cargo clippy --workspace --all-targets --locked -- -D warnings
-$CAP cargo test --workspace --locked && cargo deny --locked check
-$CAP cargo xtask gen-keys --check   # key table matches linux/input-event-codes.h
+"${CAP[@]}" cargo fmt --all --check && "${CAP[@]}" cargo clippy --workspace --all-targets --locked -- -D warnings
+"${CAP[@]}" cargo test --workspace --locked && cargo deny --locked check
+"${CAP[@]}" cargo xtask gen-keys --check   # key table matches linux/input-event-codes.h
 cargo run --release -p linmbc_daemon   # foreground; Ctrl+C releases every mouse
 cargo run -p linmbc_gui                # the window; starts linmbc.service, else target/*/linmbc-daemon
-cd packaging/arch && $CAP makepkg -fC  # Arch package from the committed HEAD
+cd packaging/arch && "${CAP[@]}" makepkg -fC  # Arch package from the committed HEAD
 ```
 
 With the package installed, the GUI starts the packaged daemon: stop

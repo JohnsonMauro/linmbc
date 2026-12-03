@@ -18,7 +18,7 @@ The user plays games on this machine while the agent works. A full-speed
 
 - Every cargo or makepkg command runs in the capped scope:
   `systemd-run --user --scope --quiet -p MemoryHigh=3G -p MemoryMax=4G -p CPUWeight=1 -p IOWeight=1 -E CARGO_BUILD_JOBS=2 nice -n 19 ionice -c3 <cmd>`
-  (the `$CAP` of `CLAUDE.md` §Commands). `cargo test -p linmbc_gui --offline`
+  (the `"${CAP[@]}"` array of `CLAUDE.md` §Commands). `cargo test -p linmbc_gui --offline`
   is enough for window work: ~60 tests, no window, no bus.
 - Never start the window (`cargo run -p linmbc_gui`, `linmbc`), take a screenshot
   or send synthetic input (xdotool, gdbus `Event` clicks on the tray) while the
