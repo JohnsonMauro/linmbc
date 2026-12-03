@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The window opens 1100 px wide: at 1000 px the button table's clear button
+  was cut off in seven of the ten languages.
+
 ## 0.1.0a4 — rewritten in Rust
 
 - The daemon and the window are now Rust programs (`linmbc-daemon`,

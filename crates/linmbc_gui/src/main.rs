@@ -19,7 +19,9 @@ fn main() -> eframe::Result {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_app_id(APP_ID)
             .with_title(i18n::tr("app.title"))
-            .with_inner_size([1000.0, 620.0]),
+            // the button table fits every language at this width (Japanese needs
+            // 1083 px, measured with `cargo xtask screenshots` on 2026-12-02)
+            .with_inner_size([1100.0, 620.0]),
         ..Default::default()
     };
     eframe::run_native(
