@@ -16,7 +16,7 @@ Website: <https://johnsonmauro.github.io/linmbc-site/>
 
 ![LinMBC main window: a game profile with the side buttons remapped](docs/screenshot.png)
 
-<p align="center"><img src="docs/screenshot-button.png" width="460" alt="Button settings: keys, how a click sends them, and the delay"></p>
+<p align="center"><img src="docs/screenshot-button.png" width="474" alt="Button settings: keys, how a click sends them, and the delay"></p>
 
 ## What it does
 

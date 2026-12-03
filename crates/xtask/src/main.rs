@@ -1,11 +1,13 @@
 //! Development tasks for `LinMBC`, run as `cargo xtask <task>`.
 //!
-//! `gen-keys [--check] [--header PATH]`: write `linmbc_core/src/keys_table.rs`
-//! from the kernel's `linux/input-event-codes.h` (or exit 1 when it is stale).
+//! - `gen-keys [--check] [--header PATH]`: write `linmbc_core/src/keys_table.rs`
+//!   from the kernel's `linux/input-event-codes.h` (or exit 1 when it is stale).
+//! - `screenshots <dir>`: the website's app pictures, every language (uses the GPU).
 
 #![allow(clippy::print_stdout)] // a command-line tool: it reports on stdout
 
 mod keys;
+mod screenshots;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -52,7 +54,10 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("gen-keys") => gen_keys(&args[1..]),
-        _ => Err("usage: cargo xtask gen-keys [--check] [--header PATH]".to_owned()),
+        Some("screenshots") => screenshots::run(&args[1..]),
+        _ => Err(
+            "usage: cargo xtask gen-keys [--check] [--header PATH] | screenshots <dir>".to_owned(),
+        ),
     };
     match result {
         Ok(message) => {
