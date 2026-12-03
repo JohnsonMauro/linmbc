@@ -1,7 +1,8 @@
 //! Key and button names <-> evdev codes, and `"KEY_A+KEY_B"` combos.
 //!
-//! The names are python-evdev's (see `keys_table.rs`), so the daemon reads
-//! exactly what the Python GUI wrote (0.1.0a1–a3 profiles), aliases included.
+//! The names are the kernel header's, picked by python-evdev's rules (see
+//! `crates/xtask`), so the daemon reads exactly what the Python GUI wrote
+//! (0.1.0a1–a3 profiles), aliases included.
 
 use std::fmt;
 
@@ -34,7 +35,7 @@ pub fn code_of(name: &str) -> Result<Code, KeyError> {
         .map_err(|_| KeyError(format!("unknown key or button name: {name:?}")))
 }
 
-/// The canonical name of a key/button code (python-evdev's first alias).
+/// The canonical name of a key/button code (first `BTN_*` alias, else first `KEY_*`).
 pub fn name_of(code: Code) -> Result<&'static str, KeyError> {
     CANONICAL
         .binary_search_by_key(&code, |(c, _)| *c)
@@ -57,7 +58,7 @@ pub fn is_button(code: Code) -> bool {
     BUTTONS.binary_search(&code).is_ok()
 }
 
-/// Every keyboard key code python-evdev knows, excluding buttons.
+/// Every keyboard key code in the table, excluding buttons.
 pub fn keyboard_keys() -> impl Iterator<Item = Code> {
     CANONICAL
         .iter()

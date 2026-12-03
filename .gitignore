@@ -1,12 +1,3 @@
-# Python: crates/linmbc_core/tools/gen_keys.py, plus what the removed Python
-# app (0.1.0a1-a3) left in old checkouts (.venv, egg-info, caches)
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-.pytest_cache/
-.ruff_cache/
-
 # makepkg work dirs and built packages (packaging/arch)
 packaging/arch/src/
 packaging/arch/pkg/

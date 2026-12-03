@@ -60,7 +60,7 @@ reference them from tracked code.
 ## Dev machine facts (verified 2026-10-07)
 
 - CachyOS, KDE Plasma 6.7.5 on Wayland (KWin 6.7.5), NVIDIA GPU, 32 threads,
-  30 GB RAM. `python-evdev` 2.0.0 (system package, only for `gen_keys.py`).
+  30 GB RAM.
 - The user plays on this machine while the agent works. A full-speed
   `cargo build --release` (2026-12-01) made `systemd-oomd` kill the game's
   Lutris unit. Run every cargo/makepkg command through a capped scope (below),
@@ -94,7 +94,7 @@ CAP='systemd-run --user --scope --quiet -p MemoryHigh=3G -p MemoryMax=4G -p CPUW
 
 $CAP cargo fmt --all --check && $CAP cargo clippy --workspace --all-targets --locked -- -D warnings
 $CAP cargo test --workspace --locked && cargo deny --locked check
-python3 crates/linmbc_core/tools/gen_keys.py --check   # key table matches python-evdev
+$CAP cargo xtask gen-keys --check   # key table matches linux/input-event-codes.h
 cargo run --release -p linmbc_daemon   # foreground; Ctrl+C releases every mouse
 cargo run -p linmbc_gui                # the window; starts linmbc.service, else target/*/linmbc-daemon
 cd packaging/arch && $CAP makepkg -fC  # Arch package from the committed HEAD
@@ -120,10 +120,15 @@ Workspace in `crates/` (virtual manifest):
 | `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions` (sequences, timed modes), `profile`, `config` (+ profile lock), `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device, the virtual mouse's declared buttons/axes), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes), `i18n` (`locales/` compiled in; window and tray), `settings` (gui.toml) |
 | `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script, `Mailbox` to the main loop), `tray` (StatusNotifierItem + dbusmenu on zbus 6), `shortcuts` (kglobalaccel), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop); `kwin/focus.js` compiled in |
 | `linmbc_gui` | egui/eframe 0.37 window, bin `linmbc`: `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, lock, rows — tested without a window), `ui/profiles` (the list; pointer tests on a headless `egui::Context`), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus `keynames`, `i18n` (re-exports core, `flags/` compiled in), `store`, `games` (Steam + Lutris), `capture`; `icons/linmbc.svg` is the app icon |
+| `xtask` | development tasks (`cargo xtask`, alias in `.cargo/config.toml`): `gen-keys`. Not packaged |
 
 - Key names are python-evdev's, aliases included, so profiles written by the
-  Python app (0.1.0a1–a3) still load: `crates/linmbc_core/tools/gen_keys.py`
-  generates `keys_table.rs` (rustfmt skips it); `--check` fails when stale.
+  Python app (0.1.0a1–a3) still load. `cargo xtask gen-keys` (crate `xtask`)
+  writes `keys_table.rs` from `/usr/include/linux/input-event-codes.h` with
+  python-evdev's rules (every `KEY_*`/`BTN_*` define; a code's name is its first
+  `BTN_*` alias in name order, else its first `KEY_*`); rustfmt skips the file,
+  `--check` fails when stale. On 2026-12-02 its output matched the table
+  python-evdev 2.0.0 had generated, line for line (only the comments changed).
 - zbus 6 `Builder::name()` requests the name with `ALLOW_REPLACEMENT |
   REPLACE_EXISTING` by default: a second daemon took the name while the first
   kept its grabs (seen 2026-12-01). Both are turned off.

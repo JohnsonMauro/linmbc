@@ -1,0 +1,3 @@
+[alias]
+# Development tasks, see crates/xtask (e.g. `cargo xtask gen-keys --check`).
+xtask = "run --quiet --package xtask --"
