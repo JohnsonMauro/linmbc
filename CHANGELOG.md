@@ -7,6 +7,9 @@
 - Smaller programs: the window is 13.8 MB instead of 25.5 MB, the daemon
   3.0 MB instead of 4.4 MB. The window now draws with OpenGL only; Vulkan is
   no longer used.
+- Clearer errors in the keys field: a missing key, an unknown name, or a key
+  joined to itself with "+" (the message shows the comma form, "T, E, S, T",
+  for keys one after another).
 
 ## 0.1.0a4 — rewritten in Rust
 

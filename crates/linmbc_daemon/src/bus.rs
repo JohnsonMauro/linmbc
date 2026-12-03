@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::{Arc, mpsc};
 
 use futures_channel::oneshot;
+use linmbc_core::config::profile_name;
 use zbus::Connection;
 use zbus::object_server::SignalEmitter;
 
@@ -38,9 +39,10 @@ pub const KWIN_SCRIPT: &str = include_str!("../kwin/focus.js");
 pub enum Command {
     GetState(oneshot::Sender<String>),
     SetEnabled(bool, oneshot::Sender<()>),
-    SetDefaultProfile(String, oneshot::Sender<Result<(), String>>),
-    /// "" = automatic (by window).
-    SetProfileLock(String, oneshot::Sender<Result<(), String>>),
+    /// `None` = buttons unchanged outside games.
+    SetDefaultProfile(Option<String>, oneshot::Sender<Result<(), String>>),
+    /// `None` = automatic (by window).
+    SetProfileLock(Option<String>, oneshot::Sender<Result<(), String>>),
     NextProfile(oneshot::Sender<()>),
     ToggleEnabled(oneshot::Sender<()>),
     SetActiveWindow {
@@ -125,6 +127,7 @@ impl Daemon {
 
     /// Profile used outside games; "" = buttons unchanged.
     async fn set_default_profile(&self, name: String) -> Result<(), DaemonError> {
+        let name = profile_name(&name).is_some().then_some(name);
         self.ask(|done| Command::SetDefaultProfile(name, done))
             .await?
             .map_err(DaemonError::Invalid)
@@ -132,6 +135,7 @@ impl Daemon {
 
     /// Use one profile whatever window has the focus; "" = automatic (by window).
     async fn set_profile_lock(&self, name: String) -> Result<(), DaemonError> {
+        let name = profile_name(&name).is_some().then_some(name);
         self.ask(|done| Command::SetProfileLock(name, done))
             .await?
             .map_err(DaemonError::Invalid)

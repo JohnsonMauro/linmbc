@@ -7,19 +7,14 @@ use std::rc::Rc;
 use super::*;
 use crate::actions::ActionRunner;
 use crate::keys::code::*;
-use crate::profile::{Delay, Mode, save};
+use crate::profile::{Delay, Mode, Play, save};
 use crate::random::SplitMix64;
 use crate::remap::Output;
 
 fn node(path: &str, name: &str, vendor: &str, product: &str, keys: &[Code]) -> MouseNode {
-    MouseNode {
-        path: path.into(),
-        name: name.into(),
-        vendor: vendor.into(),
-        product: product.into(),
-        keys: keys.iter().copied().collect(),
-        on_keyboard: false,
-    }
+    let mut node = MouseNode::new(path.into(), name.into(), vendor.into(), product.into());
+    node.keys = keys.iter().copied().collect();
+    node
 }
 
 fn wl() -> MouseNode {
@@ -103,9 +98,9 @@ impl Grab for FakeGrab {
 struct World {
     mice: Vec<MouseNode>,
     /// Nodes whose buttons are down when grabbed.
-    held: HashSet<String>,
+    held: HashSet<DeviceKey>,
     /// Nodes another program holds: key -> error.
-    busy: HashMap<String, String>,
+    busy: HashMap<DeviceKey, String>,
     grabs: Vec<Shared>,
     logs: Vec<String>,
     buttons: Vec<(String, String, i32)>,
@@ -124,10 +119,10 @@ impl Devices for FakeDevices {
         actions: HashMap<Code, Action>,
     ) -> Result<Box<dyn Grab>, OpenError> {
         let mut world = self.0.borrow_mut();
-        if world.held.contains(&node.key()) {
+        if world.held.contains(node.key()) {
             return Err(OpenError::ButtonsHeld);
         }
-        if let Some(error) = world.busy.get(&node.key()) {
+        if let Some(error) = world.busy.get(node.key()) {
             return Err(OpenError::Io(error.clone()));
         }
         let state = Rc::new(RefCell::new(GrabState {
@@ -208,7 +203,7 @@ impl Harness {
     fn open_nodes(&self) -> Vec<String> {
         self.open_grabs()
             .iter()
-            .map(|g| g.borrow().node.name.clone())
+            .map(|g| g.borrow().node.name().to_owned())
             .collect()
     }
 
@@ -217,7 +212,7 @@ impl Harness {
     }
 
     fn add_profile(&self, name: &str, matches: &[&str], key: Code, mode: Mode) {
-        let action = Action::timed(vec![key], mode, 1, Delay::default());
+        let action = Action::timed(vec![key], Play::new(mode, 1), Delay::default());
         let profile = Profile {
             name: name.into(),
             matches: matches.iter().map(|m| (*m).to_owned()).collect(),
@@ -265,7 +260,7 @@ fn enable_grabs_every_physical_mouse() {
 fn mouse_with_a_button_held_is_grabbed_at_a_later_rescan() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = Harness::new(&dir, vec![wl()]);
-    h.world.borrow_mut().held.insert(wl().key());
+    h.world.borrow_mut().held.insert(wl().key().clone());
     h.service.set_enabled(true);
     h.service.rescan();
     assert!(h.open_grabs().is_empty());
@@ -288,7 +283,7 @@ fn a_busy_mouse_is_logged_once_until_its_error_changes() {
         h.world
             .borrow_mut()
             .busy
-            .insert(wl().key(), error.to_owned());
+            .insert(wl().key().clone(), error.to_owned());
     };
     let cannot = |h: &Harness| {
         h.logs()
@@ -316,7 +311,7 @@ fn a_busy_mouse_that_comes_back_is_logged_again() {
     h.world
         .borrow_mut()
         .busy
-        .insert(wl().key(), "Device or resource busy".into());
+        .insert(wl().key().clone(), "Device or resource busy".into());
     h.service.set_enabled(true);
     h.world.borrow_mut().mice.clear(); // unplugged
     h.service.rescan();
@@ -345,14 +340,14 @@ fn state_is_persisted_and_restored() {
     let mut h = Harness::new(&dir, vec![wl(), kc()]);
     h.add_hold("Desktop", &[], KEY_1);
     h.service.reload_profiles();
-    h.service.set_default_profile("Desktop").unwrap();
+    h.service.set_default_profile(Some("Desktop")).unwrap();
     h.service.set_enabled(true);
     let saved = load_config(&dir.path().join("config.toml"));
     assert_eq!(
         saved,
         Config {
             enabled: true,
-            default_profile: "Desktop".into(),
+            default_profile: Some("Desktop".into()),
             ..Config::default()
         }
     );
@@ -370,7 +365,7 @@ fn window_of_a_game_activates_its_profile_and_leaving_restores_default() {
     h.add_hold("Desktop", &[], KEY_9);
     h.add_hold("Last Epoch", &["steam_app_899770"], KEY_1);
     h.service.reload_profiles();
-    h.service.set_default_profile("Desktop").unwrap();
+    h.service.set_default_profile(Some("Desktop")).unwrap();
     h.service.set_enabled(true);
 
     h.window("steam_app_899770", "last epoch.exe", "");
@@ -535,7 +530,7 @@ fn unknown_default_profile_is_refused() {
     let mut h = Harness::new(&dir, vec![]);
     assert!(
         h.service
-            .set_default_profile("nope")
+            .set_default_profile(Some("nope"))
             .unwrap_err()
             .contains("nope")
     );
@@ -597,7 +592,7 @@ fn reload_reapplies_the_active_profile() {
     let mut h = Harness::new(&dir, vec![wl(), kc()]);
     h.add_hold("Desktop", &[], KEY_1);
     h.service.reload_profiles();
-    h.service.set_default_profile("Desktop").unwrap();
+    h.service.set_default_profile(Some("Desktop")).unwrap();
     h.service.set_enabled(true);
     h.add_hold("Desktop", &[], KEY_2);
     h.service.reload_profiles();
@@ -639,7 +634,7 @@ fn unexpected_error_fails_open() {
     h.service.set_enabled(true);
     h.open_grabs()[0].borrow_mut().error = Some(GrabError::Unexpected("boom".into()));
     let fd = 100
-        + if h.open_grabs()[0].borrow().node.name == "WL MOUSE" {
+        + if h.open_grabs()[0].borrow().node.name() == "WL MOUSE" {
             8
         } else {
             3
@@ -689,7 +684,7 @@ fn button_records_are_logged_and_signalled() {
     h.service.on_ready(108);
     assert_eq!(
         h.world.borrow().buttons,
-        vec![(wl().key(), "BTN_SIDE".into(), 1)]
+        vec![(wl().key().to_string(), "BTN_SIDE".into(), 1)]
     );
     assert!(
         h.logs()
@@ -888,7 +883,7 @@ fn locking_harness(dir: &tempfile::TempDir) -> Harness {
     h.add_hold("Diablo4", &["Diablo IV"], KEY_2);
     h.add_hold("Last Epoch", &["steam_app_899770"], KEY_1);
     h.service.reload_profiles();
-    h.service.set_default_profile("Desktop").unwrap();
+    h.service.set_default_profile(Some("Desktop")).unwrap();
     h.service.set_enabled(true);
     h
 }
@@ -897,15 +892,15 @@ fn locking_harness(dir: &tempfile::TempDir) -> Harness {
 fn a_locked_profile_wins_over_the_focused_window_until_unlocked() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = locking_harness(&dir);
-    h.service.set_locked_profile("Last Epoch").unwrap();
+    h.service.set_locked_profile(Some("Last Epoch")).unwrap();
     assert_eq!(h.active(), "Last Epoch");
     assert_eq!(h.side_output(), vec![(KEY_1, 1)]);
     h.window("steam_app_default", "", "Diablo IV");
     assert_eq!(h.active(), "Last Epoch");
     assert_eq!(h.service.state().locked_profile, "Last Epoch");
-    h.service.set_locked_profile("").unwrap();
+    h.service.set_locked_profile(None).unwrap();
     assert_eq!(h.active(), "Diablo4");
-    assert!(h.service.set_locked_profile("Nope").is_err());
+    assert!(h.service.set_locked_profile(Some("Nope")).is_err());
     assert_eq!(h.service.state().locked_profile, "");
 }
 
@@ -913,7 +908,7 @@ fn a_locked_profile_wins_over_the_focused_window_until_unlocked() {
 fn the_lock_survives_a_restart_and_a_deleted_profile_falls_back_to_automatic() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = locking_harness(&dir);
-    h.service.set_locked_profile("Diablo4").unwrap();
+    h.service.set_locked_profile(Some("Diablo4")).unwrap();
     drop(h);
     let mut h = Harness::new(&dir, vec![wl()]);
     h.service.start();

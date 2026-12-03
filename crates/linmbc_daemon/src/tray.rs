@@ -88,7 +88,8 @@ enum Entry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Click {
     ToggleEnabled,
-    Lock(String),
+    /// `None` = automatic (by window).
+    Lock(Option<String>),
     Open,
     Quit,
 }
@@ -169,12 +170,16 @@ fn menu(state: &TrayState, language: &str) -> BTreeMap<i32, Entry> {
 fn click(id: i32, state: &TrayState) -> Option<Click> {
     match id {
         REMAPPING => Some(Click::ToggleEnabled),
-        AUTOMATIC => Some(Click::Lock(String::new())),
+        AUTOMATIC => Some(Click::Lock(None)),
         OPEN => Some(Click::Open),
         QUIT => Some(Click::Quit),
         _ => {
             let index = usize::try_from(id.checked_sub(FIRST_PROFILE)?).ok()?;
-            state.profiles.get(index).cloned().map(Click::Lock)
+            state
+                .profiles
+                .get(index)
+                .cloned()
+                .map(|name| Click::Lock(Some(name)))
         }
     }
 }
@@ -686,10 +691,10 @@ mod tests {
     fn clicks_map_to_commands_and_unknown_ids_to_nothing() {
         let s = state();
         assert_eq!(click(REMAPPING, &s), Some(Click::ToggleEnabled));
-        assert_eq!(click(AUTOMATIC, &s), Some(Click::Lock(String::new())));
+        assert_eq!(click(AUTOMATIC, &s), Some(Click::Lock(None)));
         assert_eq!(
             click(FIRST_PROFILE + 1, &s),
-            Some(Click::Lock("Diablo4".into()))
+            Some(Click::Lock(Some("Diablo4".into())))
         );
         assert_eq!(click(FIRST_PROFILE + 2, &s), None);
         assert_eq!(click(PROFILE_MENU, &s), None);

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use linmbc_core::keys::code::{BTN_EXTRA, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE};
 use linmbc_core::keys::{Code, code_of};
-use linmbc_core::profile::{Action, Mode, Profile};
+use linmbc_core::profile::{Action, Play, Profile};
 
 use crate::client::{DaemonState, Event, Request};
 use crate::i18n::{tr, tr_with};
@@ -23,24 +23,26 @@ pub const TOGGLE_TIMEOUT: Duration = Duration::from_secs(10);
 pub const STANDARD_BUTTONS: [Code; 5] = [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA];
 
 pub fn describe_mode(action: &Action) -> String {
-    if action.mode == Mode::Repeat {
-        return tr_with("mode.repeat", &[("count", &action.count.to_string())]);
+    if let Play::Repeat(count) = action.play {
+        return tr_with("mode.repeat", &[("count", &count.to_string())]);
     }
-    tr(&format!("mode.{}", action.mode.as_str()))
+    tr(&format!("mode.{}", action.mode().as_str()))
 }
 
 pub fn describe_delay(action: &Action) -> String {
     let delay = action.delay;
-    match action.mode {
-        _ if action.is_plain_hold() => tr("delay.none"),
-        _ if delay.is_random() => tr_with(
+    if action.is_plain_hold() {
+        tr("delay.none")
+    } else if delay.is_random() {
+        tr_with(
             "delay.random",
             &[
                 ("low", &delay.low_ms.to_string()),
                 ("high", &delay.high_ms.to_string()),
             ],
-        ),
-        _ => tr_with("delay.fixed", &[("ms", &delay.low_ms.to_string())]),
+        )
+    } else {
+        tr_with("delay.fixed", &[("ms", &delay.low_ms.to_string())])
     }
 }
 

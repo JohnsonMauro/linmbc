@@ -4,7 +4,7 @@
 //! the user's layout to what `LinMBC` sends, exactly as for a real keyboard.
 //! Raw evdev names ("`KEY_LEFTCTRL`") are accepted too.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 use linmbc_core::keys::{Code, all_names, is_button, keyboard_keys, name_of};
@@ -79,12 +79,24 @@ const ALIASES: &[(&str, Code)] = &[
     ("pgdn", 109),
 ];
 
+/// Why the keys field does not parse (the dialog words each case).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeysError(pub String);
+pub enum KeysError {
+    /// Nothing before or after a "+" or ",": "Ctrl+", "1,,2".
+    Empty,
+    /// Neither a key name nor characters that are all keys (lowercased).
+    Unknown(String),
+    /// `key` twice among keys pressed together; `keys` as typed, in order.
+    Repeated { key: Code, keys: Vec<Code> },
+}
 
 impl std::fmt::Display for KeysError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        match self {
+            KeysError::Empty => f.write_str("empty key"),
+            KeysError::Unknown(part) => write!(f, "unknown key: {part:?}"),
+            KeysError::Repeated { key, .. } => write!(f, "{} twice in one step", key_name(*key)),
+        }
     }
 }
 
@@ -130,17 +142,16 @@ pub fn parse_keys(text: &str) -> Result<Vec<Code>, KeysError> {
         })
         .collect();
     if parts.is_empty() || parts.iter().any(String::is_empty) {
-        return Err(KeysError(format!("empty key in {text:?}")));
+        return Err(KeysError::Empty);
     }
     let mut codes = Vec::new();
     for part in &parts {
         codes.extend(part_codes(part)?);
     }
-    let mut unique = codes.clone();
-    unique.sort_unstable();
-    unique.dedup();
-    if unique.len() != codes.len() {
-        return Err(KeysError(format!("repeated key in {text:?}")));
+    // a key cannot go down twice at once: "t+e+s+t" is a sequence typed with "+"
+    let mut seen = BTreeSet::new();
+    if let Some(key) = codes.iter().copied().find(|code| !seen.insert(*code)) {
+        return Err(KeysError::Repeated { key, keys: codes });
     }
     Ok(codes)
 }
@@ -160,7 +171,7 @@ fn part_codes(part: &str) -> Result<Vec<Code>, KeysError> {
     let codes: Option<Vec<Code>> = chars.iter().map(|c| table.get(c).copied()).collect();
     match codes {
         Some(codes) if chars.len() > 1 => Ok(codes),
-        _ => Err(KeysError(format!("unknown key: {part:?}"))),
+        _ => Err(KeysError::Unknown(part.to_owned())),
     }
 }
 
@@ -283,6 +294,25 @@ mod tests {
         ] {
             assert!(parse_keys(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn errors_say_which_part_is_wrong() {
+        assert_eq!(parse_keys("Ctrl+"), Err(KeysError::Empty));
+        assert_eq!(parse_keys("Ctrl+e!"), Err(KeysError::Unknown("e!".into())));
+        let [t, e, s] = ["KEY_T", "KEY_E", "KEY_S"].map(|n| code_of(n).unwrap());
+        assert_eq!(
+            parse_keys("t+e+s+t"),
+            Err(KeysError::Repeated {
+                key: t,
+                keys: vec![t, e, s, t]
+            })
+        );
+        // the letters of one part are pressed together too
+        assert!(matches!(
+            parse_keys("test"),
+            Err(KeysError::Repeated { key, .. }) if key == t
+        ));
     }
 
     #[test]

@@ -190,7 +190,7 @@ mod tests {
 
     use super::*;
     use crate::keys::code::*;
-    use crate::profile::{Delay, Mode};
+    use crate::profile::{Delay, Play};
     use crate::random::SplitMix64;
 
     const REL_X: u16 = 0;
@@ -363,7 +363,7 @@ mod tests {
     fn timed_taps_come_out_of_tick_as_keyboard_frames() {
         let now = Arc::new(Mutex::new(0.0));
         let clock_now = Arc::clone(&now);
-        let action = Action::timed(vec![KEY_1], Mode::Once, 1, Delay::fixed(80));
+        let action = Action::timed(vec![KEY_1], Play::Once, Delay::fixed(80));
         let runner = ActionRunner::with_rng(
             HashMap::from([(BTN_SIDE, action)]),
             Box::new(SplitMix64::new(1)),
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn switching_actions_releases_a_running_loop_as_a_frame() {
-        let loop_action = Action::timed(vec![KEY_1], Mode::Toggle, 1, Delay::fixed(100));
+        let loop_action = Action::timed(vec![KEY_1], Play::Toggle, Delay::fixed(100));
         let mut tr = translator(vec![(BTN_SIDE, loop_action)]);
         feed_all(&mut tr, &[ev(EV_KEY, BTN_SIDE, 1), syn()]); // loop on, KEY_1 down
         assert_eq!(

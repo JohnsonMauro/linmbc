@@ -9,7 +9,7 @@
 use eframe::egui::{self, Color32, Rect, RichText, TextStyle};
 use egui_extras::{Column, TableBuilder};
 use linmbc_core::keys::Code;
-use linmbc_core::profile::{Action, Delay, MAX_COUNT, MAX_DELAY_MS, Mode};
+use linmbc_core::profile::{Action, Delay, MAX_COUNT, MAX_DELAY_MS, Mode, Play};
 
 use super::icons;
 use super::mapping::button_label;
@@ -58,11 +58,9 @@ pub struct Outcome {
 pub fn mode_texts() -> Vec<String> {
     let mut texts = vec![tr("delay.none")];
     for mode in Mode::ALL {
-        let count = if mode == Mode::Repeat { MAX_COUNT } else { 1 };
         texts.push(describe_mode(&Action::timed(
             vec![],
-            mode,
-            count,
+            Play::new(mode, MAX_COUNT),
             Delay::default(),
         )));
     }
@@ -72,11 +70,10 @@ pub fn mode_texts() -> Vec<String> {
 /// Every shape of delay text, with the largest numbers allowed (a range needs
 /// low < high, or it is shown as fixed).
 pub fn delay_texts() -> Vec<String> {
-    let fixed = Action::timed(vec![], Mode::Toggle, 1, Delay::fixed(MAX_DELAY_MS));
+    let fixed = Action::timed(vec![], Play::Toggle, Delay::fixed(MAX_DELAY_MS));
     let random = Action::timed(
         vec![],
-        Mode::Toggle,
-        1,
+        Play::Toggle,
         Delay::range(MAX_DELAY_MS - 1, MAX_DELAY_MS),
     );
     vec![
@@ -169,7 +166,13 @@ fn draw_row(row: &mut egui_extras::TableRow<'_, '_>, data: Row<'_>, name: &str, 
     });
     let [keys, mode, delay] = action.map_or_else(
         || [tr("mapping.none"), tr("delay.none"), tr("delay.none")],
-        |a| [format_steps(&a.steps), describe_mode(a), describe_delay(a)],
+        |a| {
+            [
+                format_steps(a.steps.as_slice()),
+                describe_mode(a),
+                describe_delay(a),
+            ]
+        },
     );
     let quiet = action.is_none();
     for (cell, text) in [(Cell::Keys, keys), (Cell::Mode, mode), (Cell::Delay, delay)] {
@@ -217,6 +220,7 @@ fn draw_row(row: &mut egui_extras::TableRow<'_, '_>, data: Row<'_>, name: &str, 
 mod tests {
     use egui::{Pos2, RawInput, vec2};
     use linmbc_core::keys::code::{BTN_LEFT, BTN_MIDDLE, BTN_SIDE, KEY_1, KEY_E, KEY_R};
+    use linmbc_core::profile::Steps;
 
     use super::*;
 
@@ -270,8 +274,12 @@ mod tests {
 
     #[test]
     fn mode_and_delay_texts_are_never_cut() {
-        let toggle = Action::timed(vec![KEY_R], Mode::Toggle, 1, Delay::range(100, 900));
-        let repeat = Action::timed(vec![KEY_E], Mode::Repeat, MAX_COUNT, Delay::fixed(2000));
+        let toggle = Action::timed(vec![KEY_R], Play::Toggle, Delay::range(100, 900));
+        let repeat = Action::timed(
+            vec![KEY_E],
+            Play::new(Mode::Repeat, MAX_COUNT),
+            Delay::fixed(2000),
+        );
         let rows = [
             Row {
                 code: BTN_LEFT,
@@ -300,8 +308,8 @@ mod tests {
 
     #[test]
     fn a_long_key_sequence_is_cut_to_the_space_left() {
-        let steps: Vec<Vec<Code>> = (0..60).map(|_| vec![KEY_1]).collect();
-        let long = Action::sequence(steps, Mode::Once, 1, Delay::fixed(50));
+        let steps = Steps::new((0..60).map(|_| vec![KEY_1]).collect()).unwrap();
+        let long = Action::sequence(steps, Play::Once, Delay::fixed(50));
         let rows = [Row {
             code: BTN_SIDE,
             action: Some(&long),

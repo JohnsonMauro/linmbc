@@ -26,6 +26,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
@@ -55,6 +56,8 @@ impl fmt::Display for ProfileError {
 
 impl std::error::Error for ProfileError {}
 
+/// A mode without its data: the file's `mode` names and the window's mode picker.
+/// An action carries a [`Play`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Hold,
@@ -118,54 +121,123 @@ impl Delay {
     }
 }
 
+/// What a click does, with the repeat count only where it means something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Play {
+    /// The keys follow the button; a sequence plays once per click.
+    Hold,
+    Once,
+    Toggle,
+    /// The keys (the whole sequence) this many times per click.
+    Repeat(NonZeroU32),
+}
+
+impl Play {
+    /// `count` is read for [`Mode::Repeat`] only; 0 counts as 1.
+    pub fn new(mode: Mode, count: u32) -> Self {
+        match mode {
+            Mode::Hold => Play::Hold,
+            Mode::Once => Play::Once,
+            Mode::Toggle => Play::Toggle,
+            Mode::Repeat => Play::Repeat(NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)),
+        }
+    }
+
+    pub fn mode(self) -> Mode {
+        match self {
+            Play::Hold => Mode::Hold,
+            Play::Once => Mode::Once,
+            Play::Toggle => Mode::Toggle,
+            Play::Repeat(_) => Mode::Repeat,
+        }
+    }
+
+    /// Plays of the keys per click; `None` = until clicked again (toggle).
+    pub fn plays(self) -> Option<NonZeroU32> {
+        match self {
+            Play::Hold | Play::Once => Some(NonZeroU32::MIN),
+            Play::Repeat(count) => Some(count),
+            Play::Toggle => None,
+        }
+    }
+}
+
+/// Keys pressed together, per step: one step for a plain remap, several for a
+/// sequence. Never empty, so a step index taken round it is always in range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Steps(Vec<Combo>);
+
+impl Steps {
+    pub fn one(keys: Combo) -> Self {
+        Self(vec![keys])
+    }
+
+    /// `None` when there is no step.
+    pub fn new(steps: Vec<Combo>) -> Option<Self> {
+        (!steps.is_empty()).then_some(Self(steps))
+    }
+
+    pub fn as_slice(&self) -> &[Combo] {
+        &self.0
+    }
+
+    pub fn is_sequence(&self) -> bool {
+        self.0.len() > 1
+    }
+
+    /// Step `index`, counted round the sequence.
+    pub fn step(&self, index: usize) -> &Combo {
+        // never empty: the remainder is a valid index
+        &self.0[index % self.0.len()]
+    }
+
+    /// The index after `index`; 0 after the last step.
+    pub fn after(&self, index: usize) -> usize {
+        (index + 1) % self.0.len()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Action {
-    /// Keys pressed together, per step; one step for a plain remap.
-    pub steps: Vec<Combo>,
-    pub mode: Mode,
-    /// Taps per click, `Repeat` only.
-    pub count: u32,
+    pub steps: Steps,
+    pub play: Play,
+    /// Gap between taps or steps; how long a single once-tap stays down. Unused
+    /// by a plain hold, but kept so the file is written back as it was read.
     pub delay: Delay,
 }
 
 impl Action {
     /// A plain remap: the keys follow the button.
     pub fn hold(keys: Combo) -> Self {
-        Self {
-            steps: vec![keys],
-            mode: Mode::Hold,
-            count: 1,
-            delay: Delay::default(),
-        }
+        Self::timed(keys, Play::Hold, Delay::default())
     }
 
-    pub fn timed(keys: Combo, mode: Mode, count: u32, delay: Delay) -> Self {
-        Self::sequence(vec![keys], mode, count, delay)
+    pub fn timed(keys: Combo, play: Play, delay: Delay) -> Self {
+        Self::sequence(Steps::one(keys), play, delay)
     }
 
-    pub fn sequence(steps: Vec<Combo>, mode: Mode, count: u32, delay: Delay) -> Self {
-        Self {
-            steps,
-            mode,
-            count,
-            delay,
-        }
+    pub fn sequence(steps: Steps, play: Play, delay: Delay) -> Self {
+        Self { steps, play, delay }
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.play.mode()
     }
 
     /// The keys follow the button (one step in hold mode); everything else is
     /// played over time.
     pub fn is_plain_hold(&self) -> bool {
-        self.mode == Mode::Hold && self.steps.len() == 1
+        self.play == Play::Hold && !self.steps.is_sequence()
     }
 
     /// Played once per click, whatever the delay (once, or a sequence in hold mode).
     pub fn plays_once(&self) -> bool {
-        matches!(self.mode, Mode::Once | Mode::Hold)
+        matches!(self.play, Play::Once | Play::Hold)
     }
 
     /// Turbo/macro-like: games with strict `ToS` may forbid these.
     pub fn sends_several_inputs(&self) -> bool {
-        self.steps.len() > 1 || matches!(self.mode, Mode::Toggle | Mode::Repeat)
+        self.steps.is_sequence() || matches!(self.play, Play::Toggle | Play::Repeat(_))
     }
 }
 
@@ -241,8 +313,7 @@ fn parse_action(value: &Value) -> Result<Action, String> {
         Value::String(keys) => {
             return Ok(Action::sequence(
                 parse_steps(keys)?,
-                Mode::Hold,
-                1,
+                Play::Hold,
                 Delay::default(),
             ));
         }
@@ -276,16 +347,19 @@ fn parse_action(value: &Value) -> Result<Action, String> {
     let steps = parse_steps(keys)?;
     let delay = parse_delay(
         table.get("delay_ms"),
-        mode == Mode::Hold && steps.len() == 1,
+        mode == Mode::Hold && !steps.is_sequence(),
     )?;
-    Ok(Action::sequence(steps, mode, count, delay))
+    Ok(Action::sequence(steps, Play::new(mode, count), delay))
 }
 
 /// `"KEY_1, KEY_LEFTCTRL+KEY_2"` -> one combo per step.
-fn parse_steps(text: &str) -> Result<Vec<Combo>, String> {
-    text.split(STEP_SEPARATOR)
+fn parse_steps(text: &str) -> Result<Steps, String> {
+    let steps = text
+        .split(STEP_SEPARATOR)
         .map(|step| parse_combo(step).map_err(|e| e.0))
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    // split() yields at least one part, so this is only a guard
+    Steps::new(steps).ok_or_else(|| r#""keys" names no key"#.to_owned())
 }
 
 fn mode_error() -> String {
@@ -325,20 +399,21 @@ fn parse_delay(value: Option<&Value>, plain_hold: bool) -> Result<Delay, String>
 fn dump_action(action: &Action) -> Result<String, ProfileError> {
     let steps = action
         .steps
+        .as_slice()
         .iter()
         .map(|step| format_combo(step))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| ProfileError(e.0))?;
     let keys = toml_str(&steps.join(&format!("{STEP_SEPARATOR} ")));
-    if action.mode == Mode::Hold && action.delay == Delay::default() {
+    if action.play == Play::Hold && action.delay == Delay::default() {
         return Ok(keys);
     }
     let mut fields = vec![
         format!("keys = {keys}"),
-        format!(r#"mode = "{}""#, action.mode.as_str()),
+        format!(r#"mode = "{}""#, action.mode().as_str()),
     ];
-    if action.mode == Mode::Repeat {
-        fields.push(format!("count = {}", action.count));
+    if let Play::Repeat(count) = action.play {
+        fields.push(format!("count = {count}"));
     }
     let delay = action.delay;
     let delay_text = if delay.is_random() {
@@ -401,14 +476,13 @@ BTN_MIDDLE = { keys = "KEY_Q", mode = "toggle", delay_ms = 50 }
             p.buttons[&BTN_EXTRA],
             Action::timed(
                 vec![KEY_LEFTCTRL, KEY_2],
-                Mode::Repeat,
-                5,
+                Play::new(Mode::Repeat, 5),
                 Delay::range(100, 900)
             )
         );
         assert_eq!(
             p.buttons[&BTN_MIDDLE],
-            Action::timed(vec![KEY_Q], Mode::Toggle, 1, Delay::fixed(50))
+            Action::timed(vec![KEY_Q], Play::Toggle, Delay::fixed(50))
         );
     }
 
@@ -420,8 +494,8 @@ BTN_MIDDLE = { keys = "KEY_Q", mode = "toggle", delay_ms = 50 }
         )
         .unwrap();
         assert_eq!(
-            p.buttons[&BTN_SIDE].steps,
-            vec![vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2], vec![KEY_Q]]
+            p.buttons[&BTN_SIDE].steps.as_slice(),
+            [vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2], vec![KEY_Q]]
         );
         assert!(p.buttons[&BTN_SIDE].sends_several_inputs());
     }
@@ -433,9 +507,8 @@ BTN_MIDDLE = { keys = "KEY_Q", mode = "toggle", delay_ms = 50 }
             buttons: BTreeMap::from([(
                 BTN_SIDE,
                 Action::sequence(
-                    vec![vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2]],
-                    Mode::Toggle,
-                    1,
+                    Steps::new(vec![vec![KEY_1], vec![KEY_LEFTCTRL, KEY_2]]).unwrap(),
+                    Play::Toggle,
                     Delay::fixed(200),
                 ),
             )]),
@@ -477,11 +550,15 @@ BTN_MIDDLE = { keys = "KEY_Q", mode = "toggle", delay_ms = 50 }
                 (BTN_SIDE, Action::hold(vec![KEY_LEFTSHIFT, KEY_A])),
                 (
                     BTN_EXTRA,
-                    Action::timed(vec![KEY_1], Mode::Once, 1, Delay::fixed(80)),
+                    Action::timed(vec![KEY_1], Play::Once, Delay::fixed(80)),
                 ),
                 (
                     BTN_MIDDLE,
-                    Action::timed(vec![KEY_2], Mode::Repeat, 3, Delay::range(100, 900)),
+                    Action::timed(
+                        vec![KEY_2],
+                        Play::new(Mode::Repeat, 3),
+                        Delay::range(100, 900),
+                    ),
                 ),
             ]),
         };
@@ -544,11 +621,44 @@ BTN_MIDDLE = { keys = "KEY_Q", mode = "toggle", delay_ms = 50 }
 
     #[test]
     fn only_toggle_and_repeat_send_several_inputs() {
-        let with = |mode| Action::timed(vec![KEY_1], mode, 2, Delay::default());
+        let with = |mode| Action::timed(vec![KEY_1], Play::new(mode, 2), Delay::default());
         assert!(!with(Mode::Hold).sends_several_inputs());
         assert!(!with(Mode::Once).sends_several_inputs());
         assert!(with(Mode::Toggle).sends_several_inputs());
         assert!(with(Mode::Repeat).sends_several_inputs());
+    }
+
+    #[test]
+    fn steps_are_never_empty_and_any_index_lands_on_a_step() {
+        assert_eq!(Steps::new(Vec::new()), None);
+        let steps = Steps::new(vec![vec![KEY_1], vec![KEY_2]]).unwrap();
+        assert_eq!(steps.step(0), &vec![KEY_1]);
+        assert_eq!(steps.step(3), &vec![KEY_2]);
+        assert_eq!(steps.after(0), 1);
+        assert_eq!(steps.after(1), 0);
+        let one = Steps::one(vec![KEY_Q]);
+        assert!(!one.is_sequence());
+        assert_eq!(one.after(0), 0);
+    }
+
+    #[test]
+    fn only_repeat_keeps_a_count_and_never_zero() {
+        assert_eq!(Play::new(Mode::Toggle, 5), Play::Toggle);
+        assert_eq!(Play::new(Mode::Repeat, 0), Play::new(Mode::Repeat, 1));
+        assert_eq!(
+            Play::new(Mode::Repeat, 5).plays().map(NonZeroU32::get),
+            Some(5)
+        );
+        assert_eq!(Play::Toggle.plays(), None);
+        for mode in Mode::ALL {
+            assert_eq!(Play::new(mode, 3).mode(), mode);
+        }
+        // a count outside repeat is dropped, so the file is written without it
+        let text = "name = \"x\"\n[buttons]\n\
+                    BTN_SIDE = { keys = \"KEY_1\", mode = \"toggle\", count = 5, delay_ms = 100 }";
+        let p = loads(text).unwrap();
+        assert_eq!(p.buttons[&BTN_SIDE].play, Play::Toggle);
+        assert!(!dumps(&p).unwrap().contains("count"));
     }
 
     #[test]

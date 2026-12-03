@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::config::{Config, load_config, save_config};
-use crate::devices::MouseNode;
+use crate::devices::{DeviceKey, MouseNode};
 use crate::keys::Code;
 use crate::keys::code::{BTN_LEFT, BTN_MISC, BTN_TASK};
 use crate::keys::display_name;
@@ -128,14 +128,14 @@ pub struct Service<D: Devices, E: Events> {
     window: Window,
     /// Newest first; kept in memory, never logged.
     recent: Vec<Window>,
-    /// Profile in effect right now ("" = buttons unchanged).
-    active: String,
-    grabs: BTreeMap<String, Box<dyn Grab>>,
+    /// Profile in effect right now (`None` = buttons unchanged).
+    active: Option<String>,
+    grabs: BTreeMap<DeviceKey, Box<dyn Grab>>,
     /// Mice not grabbed yet: a button was held.
-    waiting: HashSet<String>,
+    waiting: HashSet<DeviceKey>,
     /// Mice that could not be opened, with the error last logged: logged again
     /// only when it changes, not at every rescan.
-    failing: HashMap<String, String>,
+    failing: HashMap<DeviceKey, String>,
     detected: Vec<MouseNode>,
     /// The GUI should be told (`take_changed`).
     changed: bool,
@@ -163,7 +163,7 @@ impl<D: Devices, E: Events> Service<D, E> {
             profiles: Vec::new(),
             window: Window::default(),
             recent: Vec::new(),
-            active: String::new(),
+            active: None,
             grabs: BTreeMap::new(),
             waiting: HashSet::new(),
             failing: HashMap::new(),
@@ -207,58 +207,65 @@ impl<D: Devices, E: Events> Service<D, E> {
         self.sync(true);
     }
 
-    pub fn set_default_profile(&mut self, name: &str) -> Result<(), String> {
-        if !name.is_empty() && !self.profiles.iter().any(|p| p.name == name) {
-            return Err(format!("unknown profile: {}", py_repr(name)));
-        }
+    /// Profile used outside games; `None` = buttons unchanged.
+    pub fn set_default_profile(&mut self, name: Option<&str>) -> Result<(), String> {
+        let name = self.known(name)?;
+        let line = format!("default profile: {}", name.as_deref().unwrap_or("(none)"));
         self.update_config(Config {
-            default_profile: name.to_owned(),
+            default_profile: name,
             ..self.config.clone()
         });
-        let shown = if name.is_empty() { "(none)" } else { name };
-        self.events.log(&format!("default profile: {shown}"));
+        self.events.log(&line);
         self.choose_profile(false);
         Ok(())
     }
 
-    /// Use `name` whatever window has the focus ("" = back to automatic). Kept
-    /// across restarts; the only way to switch profile without `KWin`.
-    pub fn set_locked_profile(&mut self, name: &str) -> Result<(), String> {
-        if !name.is_empty() && !self.profiles.iter().any(|p| p.name == name) {
-            return Err(format!("unknown profile: {}", py_repr(name)));
-        }
-        self.update_config(Config {
-            locked_profile: name.to_owned(),
-            ..self.config.clone()
-        });
-        self.events.log(&if name.is_empty() {
-            "profile: automatic (by window)".to_owned()
-        } else {
-            format!("profile locked: {name}")
-        });
-        self.choose_profile(false);
+    /// Use `name` whatever window has the focus (`None` = back to automatic).
+    /// Kept across restarts; the only way to switch profile without `KWin`.
+    pub fn set_locked_profile(&mut self, name: Option<&str>) -> Result<(), String> {
+        let name = self.known(name)?;
+        self.lock(name);
         Ok(())
     }
 
     /// Lock the next profile (in the daemon's order); after the last, automatic.
     pub fn next_profile(&mut self) {
-        let names: Vec<String> = self.profiles.iter().map(|p| p.name.clone()).collect();
-        let next = match names.iter().position(|n| n == self.locked()) {
-            None => names.first().cloned().unwrap_or_default(),
-            Some(i) => names.get(i + 1).cloned().unwrap_or_default(),
+        let next = match self.locked() {
+            None => self.profiles.first(),
+            Some(locked) => self.profiles.iter().skip_while(|p| p.name != locked).nth(1),
         };
-        // every name comes from the loaded profiles, so this cannot fail
-        let _ = self.set_locked_profile(&next);
+        self.lock(next.map(|p| p.name.clone()));
+    }
+
+    /// `name` owned if it is a loaded profile (or `None`), else the error to return.
+    fn known(&self, name: Option<&str>) -> Result<Option<String>, String> {
+        match name {
+            Some(name) if !self.profiles.iter().any(|p| p.name == name) => {
+                Err(format!("unknown profile: {}", py_repr(name)))
+            }
+            _ => Ok(name.map(str::to_owned)),
+        }
+    }
+
+    fn lock(&mut self, name: Option<String>) {
+        let line = match &name {
+            None => "profile: automatic (by window)".to_owned(),
+            Some(name) => format!("profile locked: {name}"),
+        };
+        self.update_config(Config {
+            locked_profile: name,
+            ..self.config.clone()
+        });
+        self.events.log(&line);
+        self.choose_profile(false);
     }
 
     /// The lock in effect: the configured one if that profile still exists.
-    fn locked(&self) -> &str {
-        let name = self.config.locked_profile.as_str();
-        if self.profiles.iter().any(|p| p.name == name) {
-            name
-        } else {
-            ""
-        }
+    fn locked(&self) -> Option<&str> {
+        self.config
+            .locked_profile
+            .as_deref()
+            .filter(|name| self.profiles.iter().any(|p| p.name == *name))
     }
 
     /// Called by the `KWin` script when another window gets focus or its title changes.
@@ -308,11 +315,12 @@ impl<D: Devices, E: Events> Service<D, E> {
             names.join(", ")
         };
         self.events.log(&format!("profiles loaded: {listed}"));
-        let default = self.config.default_profile.clone();
-        if !default.is_empty() && !self.profiles.iter().any(|p| p.name == default) {
+        if let Some(default) = &self.config.default_profile
+            && !self.profiles.iter().any(|p| &p.name == default)
+        {
             self.events.log(&format!(
                 "default profile {} not found; buttons pass through unchanged",
-                py_repr(&default)
+                py_repr(default)
             ));
         }
         self.choose_profile(true);
@@ -330,34 +338,37 @@ impl<D: Devices, E: Events> Service<D, E> {
         self.grabs.values().map(|g| (g.fd(), g.as_fd())).collect()
     }
 
+    /// Read a mouse that has input. Runs for every batch of events (up to
+    /// thousands a second): nothing is copied on the way.
     pub fn on_ready(&mut self, fd: i32) {
-        let Some(key) = self
-            .grabs
-            .iter()
-            .find(|(_, g)| g.fd() == fd)
-            .map(|(k, _)| k.clone())
-        else {
+        let Some((key, grab)) = self.grabs.iter_mut().find(|(_, g)| g.fd() == fd) else {
             return;
         };
-        let Some(grab) = self.grabs.get_mut(&key) else {
-            return;
-        };
-        match grab.pump() {
+        let error = match grab.pump() {
             Ok(records) => {
-                let node = grab.node().clone();
-                for record in records {
-                    self.report(&node, &record);
+                for record in &records {
+                    report(
+                        &mut self.events,
+                        self.active.as_deref(),
+                        grab.node(),
+                        record,
+                    );
                 }
+                return;
             }
-            Err(GrabError::Lost(error)) => {
-                let name = grab.node().name.clone();
+            Err(error) => error,
+        };
+        match error {
+            GrabError::Lost(error) => {
                 self.events.log(&format!(
-                    "{name}: device lost ({error}); waiting for it to come back"
+                    "{}: device lost ({error}); waiting for it to come back",
+                    grab.node().name()
                 ));
+                let key = key.clone();
                 self.drop_grab(&key);
                 self.changed = true;
             }
-            Err(GrabError::Unexpected(error)) => self.fail_open(&error),
+            GrabError::Unexpected(error) => self.fail_open(&error),
         }
     }
 
@@ -389,9 +400,9 @@ impl<D: Devices, E: Events> Service<D, E> {
     pub fn state(&self) -> State {
         State {
             enabled: self.config.enabled,
-            default_profile: self.config.default_profile.clone(),
-            locked_profile: self.locked().to_owned(),
-            active_profile: self.active.clone(),
+            default_profile: self.config.default_profile.clone().unwrap_or_default(),
+            locked_profile: self.locked().unwrap_or_default().to_owned(),
+            active_profile: self.active.clone().unwrap_or_default(),
             window_class: self.window.class.clone(),
             window_title: self.window.title.clone(),
             recent_windows: self
@@ -411,7 +422,10 @@ impl<D: Devices, E: Events> Service<D, E> {
                     matches: p.matches.clone(),
                 })
                 .collect(),
-            mice: self.pointing_devices().map(|n| n.name.clone()).collect(),
+            mice: self
+                .pointing_devices()
+                .map(|n| n.name().to_owned())
+                .collect(),
             buttons: self
                 .detected_buttons()
                 .iter()
@@ -468,10 +482,9 @@ impl<D: Devices, E: Events> Service<D, E> {
         self.recent = recent;
     }
 
-    fn profile_for_window(&self) -> String {
-        let locked = self.locked();
-        if !locked.is_empty() {
-            return locked.to_owned();
+    fn profile_for_window(&self) -> Option<&str> {
+        if let Some(locked) = self.locked() {
+            return Some(locked);
         }
         let names: HashSet<String> = [&self.window.class, &self.window.name]
             .into_iter()
@@ -487,30 +500,31 @@ impl<D: Devices, E: Events> Service<D, E> {
                 } else {
                     let plain = entry.trim();
                     if by_class.is_none() && names.contains(&plain.to_lowercase()) {
-                        by_class = Some(profile.name.clone());
+                        by_class = Some(profile.name.as_str());
                     }
                     plain.to_owned()
                 };
                 if !wanted.is_empty() && wanted.to_lowercase() == title {
-                    return profile.name.clone();
+                    return Some(&profile.name);
                 }
             }
         }
-        if let Some(name) = by_class {
-            return name;
-        }
-        let default = &self.config.default_profile;
-        if self.profiles.iter().any(|p| &p.name == default) {
-            default.clone()
-        } else {
-            String::new()
-        }
+        by_class.or_else(|| {
+            let default = self.config.default_profile.as_deref()?;
+            self.profiles
+                .iter()
+                .any(|p| p.name == default)
+                .then_some(default)
+        })
     }
 
     fn actions(&self) -> HashMap<Code, Action> {
+        let Some(active) = self.active.as_deref() else {
+            return HashMap::new();
+        };
         self.profiles
             .iter()
-            .find(|p| p.name == self.active)
+            .find(|p| p.name == active)
             .map_or_default(|p| p.buttons.iter().map(|(c, a)| (*c, a.clone())).collect())
     }
 
@@ -519,7 +533,8 @@ impl<D: Devices, E: Events> Service<D, E> {
     /// Actions are swapped only when the profile changes or was reloaded, so a
     /// running loop survives focus moving between windows of the same profile.
     fn choose_profile(&mut self, reapply: bool) {
-        let chosen = self.profile_for_window();
+        // owned: the log below needs `self` (one copy per focus change)
+        let chosen = self.profile_for_window().map(str::to_owned);
         let changed = chosen != self.active;
         if changed {
             let window = if self.window.class.is_empty() {
@@ -527,15 +542,11 @@ impl<D: Devices, E: Events> Service<D, E> {
             } else {
                 &self.window.class
             };
-            let profile = if chosen.is_empty() {
-                "(none: buttons unchanged)"
-            } else {
-                &chosen
-            };
+            let profile = chosen.as_deref().unwrap_or("(none: buttons unchanged)");
             self.events
                 .log(&format!("window {window} -> profile {profile}"));
+            self.active = chosen;
         }
-        self.active = chosen;
         if changed || reapply {
             self.apply_actions();
         }
@@ -559,10 +570,10 @@ impl<D: Devices, E: Events> Service<D, E> {
     }
 
     fn sync(&mut self, force_notify: bool) {
-        let key_list = |grabs: &BTreeMap<String, Box<dyn Grab>>, detected: &[MouseNode]| {
+        let key_list = |grabs: &BTreeMap<DeviceKey, Box<dyn Grab>>, detected: &[MouseNode]| {
             (
                 grabs.keys().cloned().collect::<Vec<_>>(),
-                detected.iter().map(MouseNode::key).collect::<Vec<_>>(),
+                detected.iter().map(|n| n.key().clone()).collect::<Vec<_>>(),
             )
         };
         let before = key_list(&self.grabs, &self.detected);
@@ -572,8 +583,8 @@ impl<D: Devices, E: Events> Service<D, E> {
         } else {
             Vec::new()
         };
-        let wanted_keys: HashSet<String> = wanted.iter().map(MouseNode::key).collect();
-        let stale: Vec<String> = self
+        let wanted_keys: HashSet<DeviceKey> = wanted.iter().map(|n| n.key().clone()).collect();
+        let stale: Vec<DeviceKey> = self
             .grabs
             .keys()
             .filter(|k| !wanted_keys.contains(*k))
@@ -586,7 +597,7 @@ impl<D: Devices, E: Events> Service<D, E> {
         self.waiting.retain(|k| wanted_keys.contains(k));
         self.failing.retain(|k, _| wanted_keys.contains(k));
         for node in wanted {
-            if !self.grabs.contains_key(&node.key()) {
+            if !self.grabs.contains_key(node.key()) {
                 self.open(&node);
             }
         }
@@ -596,20 +607,20 @@ impl<D: Devices, E: Events> Service<D, E> {
     }
 
     fn open(&mut self, node: &MouseNode) {
-        let key = node.key();
+        let key = node.key().clone();
         match self.devices.open(node, self.actions()) {
             Ok(grab) => {
                 self.waiting.remove(&key);
                 self.failing.remove(&key);
                 self.events
-                    .log(&format!("{}: grabbed {}", node.name, node.path));
+                    .log(&format!("{}: grabbed {}", node.name(), node.path));
                 self.grabs.insert(key, grab);
             }
             Err(OpenError::ButtonsHeld) => {
                 if self.waiting.insert(key) {
                     self.events.log(&format!(
                         "{}: waiting until every button is released to grab it",
-                        node.name
+                        node.name()
                     ));
                 }
             }
@@ -617,7 +628,8 @@ impl<D: Devices, E: Events> Service<D, E> {
                 if self.failing.get(&key) != Some(&error) {
                     self.events.log(&format!(
                         "{}: cannot grab {} ({error}); retrying quietly",
-                        node.name, node.path
+                        node.name(),
+                        node.path
                     ));
                     self.failing.insert(key, error);
                 }
@@ -625,17 +637,19 @@ impl<D: Devices, E: Events> Service<D, E> {
         }
     }
 
-    fn drop_grab(&mut self, key: &str) {
+    fn drop_grab(&mut self, key: &DeviceKey) {
         if let Some(mut grab) = self.grabs.remove(key) {
             grab.close();
-            self.events.log(&format!("{}: released", grab.node().name));
+            self.events
+                .log(&format!("{}: released", grab.node().name()));
         }
     }
 
     fn release_all(&mut self) {
-        let keys: Vec<String> = self.grabs.keys().cloned().collect();
-        for key in keys {
-            self.drop_grab(&key);
+        while let Some((_, mut grab)) = self.grabs.pop_first() {
+            grab.close();
+            self.events
+                .log(&format!("{}: released", grab.node().name()));
         }
     }
 
@@ -650,34 +664,36 @@ impl<D: Devices, E: Events> Service<D, E> {
         });
         self.changed = true;
     }
+}
 
-    fn report(&mut self, node: &MouseNode, record: &ButtonRecord) {
-        let source = display_name(record.source);
-        self.events.button(&node.key(), &source, record.value);
-        if record.output == [(record.source, record.value)] {
-            return; // unmapped button: not logged, a left click per line would flood it
-        }
-        let state = if record.value == 1 { "down" } else { "up" };
-        let output: Vec<String> = record
-            .output
-            .iter()
-            .map(|&(c, v)| format!("{} {}", display_name(c), if v == 1 { "down" } else { "up" }))
-            .collect();
-        let output = if output.is_empty() {
-            "(nothing)".to_owned()
-        } else {
-            output.join(", ")
-        };
-        let latency_ms = self.events.latency_seconds(record.timestamp) * 1000.0;
-        let profile = if self.active.is_empty() {
-            "no profile"
-        } else {
-            &self.active
-        };
-        self.events.log(&format!(
-            "{source} {state} -> {output} [{profile}] {latency_ms:.2} ms"
-        ));
+/// Tell the GUI about a press or release, and log it when it was remapped.
+fn report<E: Events>(
+    events: &mut E,
+    active: Option<&str>,
+    node: &MouseNode,
+    record: &ButtonRecord,
+) {
+    let source = display_name(record.source);
+    events.button(node.key().as_str(), &source, record.value);
+    if record.output == [(record.source, record.value)] {
+        return; // unmapped button: not logged, a left click per line would flood it
     }
+    let state = if record.value == 1 { "down" } else { "up" };
+    let output: Vec<String> = record
+        .output
+        .iter()
+        .map(|&(c, v)| format!("{} {}", display_name(c), if v == 1 { "down" } else { "up" }))
+        .collect();
+    let output = if output.is_empty() {
+        "(nothing)".to_owned()
+    } else {
+        output.join(", ")
+    };
+    let latency_ms = events.latency_seconds(record.timestamp) * 1000.0;
+    let profile = active.unwrap_or("no profile");
+    events.log(&format!(
+        "{source} {state} -> {output} [{profile}] {latency_ms:.2} ms"
+    ));
 }
 
 /// Python's `repr` of a string, as the Python daemon logged it.

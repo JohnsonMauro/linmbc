@@ -3,12 +3,12 @@
 use eframe::egui::{self, RichText};
 use linmbc_core::keys::{Code, name_of};
 use linmbc_core::profile::{
-    Action, DEFAULT_DELAY_MS, Delay, MAX_COUNT, MAX_DELAY_MS, MIN_TIMED_DELAY_MS, Mode,
+    Action, DEFAULT_DELAY_MS, Delay, MAX_COUNT, MAX_DELAY_MS, MIN_TIMED_DELAY_MS, Mode, Play, Steps,
 };
 
 use crate::capture::KeyCapture;
 use crate::i18n::{tr, tr_with};
-use crate::keynames::{format_keys, format_steps, parse_steps};
+use crate::keynames::{KeysError, format_keys, format_steps, key_name, parse_steps};
 
 pub const MODES: [Mode; 4] = [Mode::Hold, Mode::Once, Mode::Toggle, Mode::Repeat];
 
@@ -64,15 +64,17 @@ pub enum Outcome {
 
 impl MappingForm {
     pub fn new(source: Code, action: Option<&Action>) -> Self {
-        let empty = Action::sequence(Vec::new(), Mode::Hold, 1, Delay::default());
-        let action = action.unwrap_or(&empty);
-        let delay = action.delay;
+        let delay = action.map_or_else(Delay::default, |a| a.delay);
         let low = delay.low_ms.max(MIN_TIMED_DELAY_MS);
+        let count = match action.map(|a| a.play) {
+            Some(Play::Repeat(count)) => count.get().max(2),
+            _ => 2,
+        };
         Self {
             source,
-            keys: format_steps(&action.steps),
-            mode: action.mode,
-            count: action.count.max(2),
+            keys: action.map_or_else(String::new, |a| format_steps(a.steps.as_slice())),
+            mode: action.map_or(Mode::Hold, Action::mode),
+            count,
             random: delay.is_random(),
             fixed_ms: if delay.is_random() {
                 DEFAULT_DELAY_MS
@@ -87,9 +89,9 @@ impl MappingForm {
 
     /// The action as entered, or `None` when it is not valid yet.
     pub fn result(&self) -> Option<Action> {
-        let steps = parse_steps(&self.keys).ok()?;
+        let steps = Steps::new(parse_steps(&self.keys).ok()?)?;
         // a sequence in hold mode would play once anyway: say so in the file
-        let mode = if self.mode == Mode::Hold && steps.len() > 1 {
+        let mode = if self.mode == Mode::Hold && steps.is_sequence() {
             Mode::Once
         } else {
             self.mode
@@ -100,8 +102,7 @@ impl MappingForm {
             _ if self.random => Delay::range(self.low_ms, self.high_ms),
             _ => Delay::fixed(self.fixed_ms),
         };
-        let count = if mode == Mode::Repeat { self.count } else { 1 };
-        Some(Action::sequence(steps, mode, count, delay))
+        Some(Action::sequence(steps, Play::new(mode, self.count), delay))
     }
 
     /// Steps typed so far (several = a sequence), 1 while the field does not parse.
@@ -138,9 +139,17 @@ impl MappingForm {
         if text.is_empty() || self.recording.is_some() {
             return None;
         }
-        parse_steps(text)
-            .err()
-            .map(|e| tr_with("dialog.keys_invalid", &[("detail", &e.0)]))
+        parse_steps(text).err().map(|error| match error {
+            KeysError::Empty => tr("dialog.keys_empty"),
+            KeysError::Unknown(part) => tr_with("dialog.keys_unknown", &[("part", &part)]),
+            KeysError::Repeated { key, keys } => {
+                let steps: Vec<String> = keys.into_iter().map(key_name).collect();
+                tr_with(
+                    "dialog.keys_repeated",
+                    &[("key", &key_name(key)), ("steps", &steps.join(", "))],
+                )
+            }
+        })
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome {
@@ -282,8 +291,7 @@ mod tests {
     fn new_form_shows_an_existing_action() {
         let action = Action::timed(
             vec![KEY_LEFTCTRL, KEY_2],
-            Mode::Repeat,
-            5,
+            Play::new(Mode::Repeat, 5),
             Delay::range(100, 900),
         );
         let form = MappingForm::new(BTN_SIDE, Some(&action));
@@ -308,8 +316,7 @@ mod tests {
             form.result(),
             Some(Action::timed(
                 vec![KEY_1],
-                Mode::Repeat,
-                3,
+                Play::new(Mode::Repeat, 3),
                 Delay::fixed(120)
             ))
         );
@@ -321,6 +328,13 @@ mod tests {
         assert_eq!(form.result(), None);
         form.keys = "Ctrl+e!".into();
         assert!(form.keys_error().is_some());
+        // keys joined with + are pressed together: the error shows the sequence
+        form.keys = "t+e+s+t".into();
+        let error = form.keys_error().unwrap();
+        assert!(
+            error.starts_with("T ") && error.ends_with("T, E, S, T"),
+            "{error}"
+        );
         form.keys = "1".into();
         form.mode = Mode::Toggle;
         form.random = true;
@@ -339,16 +353,15 @@ mod tests {
         assert_eq!(
             form.result(),
             Some(Action::sequence(
-                steps.clone(),
-                Mode::Once,
-                1,
+                Steps::new(steps.clone()).unwrap(),
+                Play::Once,
                 Delay::fixed(150)
             ))
         );
         assert!(form.delay_enabled());
         form.mode = Mode::Toggle;
         let action = form.result().unwrap();
-        assert_eq!(action.steps, steps);
+        assert_eq!(action.steps.as_slice(), steps);
         assert_eq!(MappingForm::new(BTN_SIDE, Some(&action)).keys, "1, Ctrl+2");
     }
 

@@ -17,26 +17,62 @@ const KEYBOARD_LETTERS: [Code; 4] = [KEY_Q, KEY_A, KEY_Z, KEY_SPACE];
 const REL_X: Code = 0;
 const REL_Y: Code = 1;
 
+/// A mouse's identity, stable across boots and replugs (eventN numbers are not):
+/// "vendor:product:name".
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DeviceKey(String);
+
+impl DeviceKey {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for DeviceKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MouseNode {
     pub path: String,
-    pub name: String,
-    pub vendor: String,
-    pub product: String,
     pub keys: BTreeSet<Code>,
     /// The mouse function of a keyboard (shares its HID device with a full keyboard,
     /// e.g. Keychron K8). Still grabbed, but not "the mouse" the user configures.
     pub on_keyboard: bool,
+    // the identity: private, so `key` always matches it
+    name: String,
+    vendor: String,
+    product: String,
+    key: DeviceKey,
 }
 
 impl MouseNode {
+    pub fn new(path: String, name: String, vendor: String, product: String) -> Self {
+        let key = DeviceKey(format!("{vendor}:{product}:{name}"));
+        Self {
+            path,
+            keys: BTreeSet::new(),
+            on_keyboard: false,
+            name,
+            vendor,
+            product,
+            key,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     pub fn usb_id(&self) -> String {
         format!("{}:{}", self.vendor, self.product)
     }
 
-    /// Stable identity across boots and replugs (eventN numbers are not).
-    pub fn key(&self) -> String {
-        format!("{}:{}", self.usb_id(), self.name)
+    /// Computed once, when the node is found: read for every button event.
+    pub fn key(&self) -> &DeviceKey {
+        &self.key
     }
 }
 
@@ -88,12 +124,14 @@ fn classify(event_dir: &Path) -> Option<MouseNode> {
     }
     let event = event_dir.file_name()?.to_string_lossy().into_owned();
     Some(MouseNode {
-        path: format!("/dev/input/{event}"),
-        name: read(&dev.join("name")),
-        vendor: read(&dev.join("id/vendor")),
-        product: read(&dev.join("id/product")),
         keys,
         on_keyboard: shares_hid_with_keyboard(&resolved),
+        ..MouseNode::new(
+            format!("/dev/input/{event}"),
+            read(&dev.join("name")),
+            read(&dev.join("id/vendor")),
+            read(&dev.join("id/product")),
+        )
     })
 }
 
@@ -138,7 +176,7 @@ pub fn find_mice(filter: Option<&str>, sysfs_root: &Path) -> Vec<MouseNode> {
         None => mice.collect(),
         Some(filter) => {
             let needle = filter.to_lowercase();
-            mice.filter(|m| needle == m.usb_id() || m.name.to_lowercase().contains(&needle))
+            mice.filter(|m| needle == m.usb_id() || m.name().to_lowercase().contains(&needle))
                 .collect()
         }
     }
@@ -299,7 +337,10 @@ mod tests {
         Node::new("event8", "WL MOUSE", MOUSE_KEYS)
             .pointer()
             .add(root.path());
-        assert_eq!(find_mice(None, root.path())[0].key(), "36a7:a868:WL MOUSE");
+        assert_eq!(
+            find_mice(None, root.path())[0].key().as_str(),
+            "36a7:a868:WL MOUSE"
+        );
     }
 
     #[test]

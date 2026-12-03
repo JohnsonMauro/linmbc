@@ -12,10 +12,15 @@ use crate::tomlw::{toml_str, write_atomic};
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Config {
     pub enabled: bool,
-    /// Used when no game profile matches; "" = buttons unchanged.
-    pub default_profile: String,
-    /// Used whatever window has the focus; "" = automatic (by window).
-    pub locked_profile: String,
+    /// Used when no game profile matches; `None` = buttons unchanged ("" in the file).
+    pub default_profile: Option<String>,
+    /// Used whatever window has the focus; `None` = automatic (by window).
+    pub locked_profile: Option<String>,
+}
+
+/// A profile name as the file and D-Bus carry it: "" means none.
+pub fn profile_name(text: &str) -> Option<&str> {
+    (!text.is_empty()).then_some(text)
 }
 
 /// `$HOME` (empty if unset).
@@ -60,13 +65,13 @@ pub fn load_config(path: &Path) -> Config {
         Some(_) => return Config::default(),
     };
     let default_profile = match data.get("default_profile") {
-        None => String::new(),
-        Some(Value::String(name)) => name.clone(),
+        None => None,
+        Some(Value::String(name)) => profile_name(name).map(str::to_owned),
         Some(_) => return Config::default(),
     };
     let locked_profile = match data.get("locked_profile") {
-        None => String::new(),
-        Some(Value::String(name)) => name.clone(),
+        None => None,
+        Some(Value::String(name)) => profile_name(name).map(str::to_owned),
         Some(_) => return Config::default(),
     };
     Config {
@@ -80,14 +85,10 @@ pub fn save_config(config: &Config, path: &Path) -> io::Result<()> {
     let mut text = format!(
         "enabled = {}\ndefault_profile = {}\n",
         config.enabled,
-        toml_str(&config.default_profile)
+        toml_str(config.default_profile.as_deref().unwrap_or_default())
     );
-    if !config.locked_profile.is_empty() {
-        let _ = writeln!(
-            text,
-            "locked_profile = {}",
-            toml_str(&config.locked_profile)
-        );
+    if let Some(locked) = &config.locked_profile {
+        let _ = writeln!(text, "locked_profile = {}", toml_str(locked));
     }
     write_atomic(path, &text)
 }
@@ -117,8 +118,8 @@ mod tests {
         let path = dir.path().join("config.toml");
         let config = Config {
             enabled: true,
-            default_profile: "A \"q\"".into(),
-            locked_profile: "Last Epoch".into(),
+            default_profile: Some("A \"q\"".into()),
+            locked_profile: Some("Last Epoch".into()),
         };
         save_config(&config, &path).unwrap();
         assert_eq!(load_config(&path), config);
@@ -130,12 +131,29 @@ mod tests {
         let path = dir.path().join("config.toml");
         let config = Config {
             enabled: false,
-            default_profile: "Default".into(),
+            default_profile: Some("Default".into()),
             ..Config::default()
         };
         save_config(&config, &path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text, "enabled = false\ndefault_profile = \"Default\"\n");
+    }
+
+    #[test]
+    fn an_empty_name_means_no_profile_both_ways() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(
+            &dir,
+            "enabled = true\ndefault_profile = \"\"\nlocked_profile = \"\"\n",
+        );
+        let config = load_config(&path);
+        assert_eq!(
+            (config.default_profile, config.locked_profile),
+            (None, None)
+        );
+        save_config(&Config::default(), &path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "enabled = false\ndefault_profile = \"\"\n");
     }
 
     #[test]

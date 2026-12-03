@@ -15,7 +15,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use linmbc_core::keys::Code;
 use linmbc_core::keys::code::{BTN_EXTRA, BTN_MIDDLE, BTN_SIDE, KEY_2, KEY_LEFTCTRL, KEY_Q, KEY_R};
-use linmbc_core::profile::{Action, Delay, Mode, Profile};
+use linmbc_core::profile::{Action, Delay, Mode, Play, Profile};
 use linmbc_gui::client::{Client, DaemonState, Event, ProfileSummary};
 use linmbc_gui::i18n;
 use linmbc_gui::settings::GuiSettings;
@@ -57,8 +57,7 @@ fn game_names(language: &str) -> (&'static str, &'static str) {
 fn loop_action() -> Action {
     Action::timed(
         vec![KEY_LEFTCTRL, KEY_2],
-        Mode::Toggle,
-        1,
+        Play::Toggle,
         Delay::range(80, 140),
     )
 }
@@ -74,7 +73,7 @@ fn profiles(game: &str, other: &str) -> [Profile; 3] {
     playing.buttons.insert(BTN_EXTRA, loop_action());
     playing.buttons.insert(
         BTN_MIDDLE,
-        Action::timed(vec![KEY_R], Mode::Repeat, 3, Delay::fixed(50)),
+        Action::timed(vec![KEY_R], Play::new(Mode::Repeat, 3), Delay::fixed(50)),
     );
     let default = Profile {
         name: "Default".to_owned(),

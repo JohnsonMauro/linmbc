@@ -163,12 +163,12 @@ impl Daemonized {
                 let _ = done.send(());
             }
             Command::SetDefaultProfile(name, done) => {
-                let result = self.service.set_default_profile(&name);
+                let result = self.service.set_default_profile(name.as_deref());
                 self.notify();
                 let _ = done.send(result);
             }
             Command::SetProfileLock(name, done) => {
-                let result = self.service.set_locked_profile(&name);
+                let result = self.service.set_locked_profile(name.as_deref());
                 self.notify();
                 let _ = done.send(result);
             }

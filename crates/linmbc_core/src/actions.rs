@@ -7,9 +7,10 @@
 //! plain numbers for time and a seeded RNG.
 
 use std::collections::{BTreeMap, HashMap};
+use std::num::NonZeroU32;
 
 use crate::keys::Code;
-use crate::profile::{Action, Mode};
+use crate::profile::{Action, Play};
 use crate::random::{Random, SplitMix64};
 use crate::remap::{DOWN, Output, Remapper, UP};
 
@@ -71,7 +72,7 @@ impl ActionRunner {
         let mapping = actions
             .iter()
             .filter(|(_, a)| a.is_plain_hold())
-            .map(|(code, a)| (*code, a.steps[0].clone()))
+            .map(|(code, a)| (*code, a.steps.step(0).clone()))
             .collect();
         self.hold.set_mapping(mapping);
         self.actions = actions;
@@ -99,11 +100,7 @@ impl ActionRunner {
             }
             return self.stop_job(code); // toggle off / cancel repeat
         }
-        let remaining = match action.mode {
-            Mode::Toggle => None,
-            Mode::Repeat => Some(action.count),
-            Mode::Hold | Mode::Once => Some(1),
-        };
+        let remaining = action.play.plays().map(NonZeroU32::get);
         let job = Job {
             action,
             step: 0,
@@ -149,12 +146,12 @@ impl ActionRunner {
         let Some(job) = self.jobs.get_mut(&code) else {
             return Vec::new();
         };
-        let keys = job.action.steps[job.step].clone();
+        let keys = job.action.steps.step(job.step).clone();
         if !job.pressed {
             job.pressed = true;
             job.tap_started = at;
             let sample = job.action.delay.sample(self.rng.as_mut());
-            if job.action.mode == Mode::Once && job.action.steps.len() == 1 {
+            if job.action.play == Play::Once && !job.action.steps.is_sequence() {
                 job.next_at = at + sample; // a single once-tap stays down `delay`
             } else {
                 job.interval = sample;
@@ -163,7 +160,7 @@ impl ActionRunner {
             return self.hold.acquire(&keys);
         }
         job.pressed = false;
-        job.step = (job.step + 1) % job.action.steps.len();
+        job.step = job.action.steps.after(job.step);
         let play_done = job.step == 0;
         let finished = match job.remaining.as_mut() {
             Some(remaining) if play_done => {
@@ -182,7 +179,7 @@ impl ActionRunner {
 
     fn stop_job(&mut self, code: Code) -> Output {
         match self.jobs.remove(&code) {
-            Some(job) if job.pressed => self.hold.release(&job.action.steps[job.step]),
+            Some(job) if job.pressed => self.hold.release(job.action.steps.step(job.step)),
             _ => Vec::new(),
         }
     }
@@ -200,14 +197,14 @@ impl ActionRunner {
 mod tests {
     use super::*;
     use crate::keys::code::*;
-    use crate::profile::Delay;
+    use crate::profile::{Delay, Mode, Steps};
 
     fn runner(pairs: Vec<(Code, Action)>) -> ActionRunner {
         ActionRunner::with_rng(pairs.into_iter().collect(), Box::new(SplitMix64::new(7)))
     }
 
     fn timed(keys: &[Code], mode: Mode, count: u32, delay: Delay) -> Action {
-        Action::timed(keys.to_vec(), mode, count, delay)
+        Action::timed(keys.to_vec(), Play::new(mode, count), delay)
     }
 
     /// Run every deadline up to `until`; `(time in ms, code, value)`.
@@ -324,8 +321,8 @@ mod tests {
     }
 
     fn seq(steps: &[&[Code]], mode: Mode, count: u32, ms: u32) -> Action {
-        let steps = steps.iter().map(|s| s.to_vec()).collect();
-        Action::sequence(steps, mode, count, Delay::fixed(ms))
+        let steps = Steps::new(steps.iter().map(|s| s.to_vec()).collect()).unwrap();
+        Action::sequence(steps, Play::new(mode, count), Delay::fixed(ms))
     }
 
     /// Every event of a click at 0 s and the deadlines after it.
