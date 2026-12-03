@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
+use egui_extras::{Column, TableBuilder};
 use linmbc_core::keys::Code;
 use linmbc_core::profile::{Action, Profile};
 
@@ -26,6 +27,10 @@ use model::{
 };
 
 const ROW_ICON: f32 = 32.0;
+/// Row height of the button table: the icon plus a little air.
+const ROW_HEIGHT: f32 = ROW_ICON + 8.0;
+/// Space between groups of controls on one line.
+const SECTION_GAP: f32 = 16.0;
 const FLAG_SIZE: egui::Vec2 = egui::Vec2::new(20.0, 15.0);
 
 /// Work a dialog asks for once it is closed (it holds `self` borrowed while open).
@@ -180,6 +185,9 @@ impl LinmbcApp {
 
     // --- drawing ------------------------------------------------------------
 
+    /// Two rows: the controls (centred on one line, language on the right), then
+    /// the status as quiet text. One row mixing the two-line status with the
+    /// controls left their baselines apart and ran the status under the language.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(self.model.state_text()).strong());
@@ -191,16 +199,20 @@ impl LinmbcApp {
             if response.clicked() {
                 self.model.toggle_clicked(Instant::now());
             }
+            ui.add_space(SECTION_GAP);
             self.lock_picker(ui);
-            ui.vertical(|ui| {
-                for line in self.model.status_lines() {
-                    ui.label(line);
-                }
-            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.language_picker(ui);
                 ui.label(tr("language.label"));
             });
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (index, line) in self.model.status_lines().into_iter().enumerate() {
+                if index > 0 {
+                    ui.weak("·");
+                }
+                ui.weak(line);
+            }
         });
     }
 
@@ -341,49 +353,72 @@ impl LinmbcApp {
         self.button_table(ui, &profile);
     }
 
+    /// One row per button. Fixed columns (icon, name, keys taking the spare
+    /// width, mode, delay, actions pinned right), so cells line up whatever the
+    /// texts and the table spans the panel.
     fn button_table(&mut self, ui: &mut egui::Ui, profile: &Profile) {
         let codes = self.model.button_codes(profile);
         let mut configure = None;
         let mut clear = None;
-        egui::ScrollArea::vertical()
+        let header = |ui: &mut egui::Ui, key: &str| {
+            ui.label(RichText::new(tr(&format!("mapping.col_{key}"))).strong());
+        };
+        TableBuilder::new(ui)
             .id_salt("buttons")
-            .show(ui, |ui| {
-                egui::Grid::new("buttons-grid")
-                    .num_columns(7)
-                    .striped(true)
-                    .spacing([14.0, 6.0])
-                    .show(ui, |ui| {
-                        // The icon and the name are separate cells: the grid centres
-                        // each cell in the row, but a nested `horizontal` is laid out
-                        // at the default row height and its 32 pt icon hung below.
-                        for column in ["button", "", "keys", "mode", "delay"] {
-                            if column.is_empty() {
-                                ui.label("");
-                            } else {
-                                let title = tr(&format!("mapping.col_{column}"));
-                                ui.label(RichText::new(title).strong());
-                            }
-                        }
-                        ui.end_row();
-                        for code in codes {
-                            let action = profile.buttons.get(&code);
-                            let allowed = self.model.can_configure(code);
+            .striped(true)
+            .resizable(false)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+            .column(Column::exact(ROW_ICON + 4.0))
+            .column(Column::auto().at_least(120.0))
+            .column(Column::remainder().at_least(140.0).clip(true))
+            .column(Column::auto().at_least(120.0))
+            .column(Column::auto().at_least(90.0))
+            .column(Column::exact(76.0))
+            .header(26.0, |mut row| {
+                row.col(|_| {});
+                row.col(|ui| header(ui, "button"));
+                row.col(|ui| header(ui, "keys"));
+                row.col(|ui| header(ui, "mode"));
+                row.col(|ui| header(ui, "delay"));
+                row.col(|_| {});
+            })
+            .body(|mut body| {
+                for code in codes {
+                    let action = profile.buttons.get(&code);
+                    let allowed = self.model.can_configure(code);
+                    body.row(ROW_HEIGHT, |mut row| {
+                        let mut double_clicked = false;
+                        row.col(|ui| {
+                            double_clicked |=
+                                icons::mouse_icon(ui, code, ROW_ICON).double_clicked();
+                        });
+                        row.col(|ui| {
                             let name = mapping::button_label(code);
-                            let icon = icons::mouse_icon(ui, code, ROW_ICON);
                             let text = if action.is_some() {
                                 RichText::new(name).strong()
                             } else {
                                 RichText::new(name)
                             };
                             let label = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
-                            let double_clicked = icon.double_clicked() || label.double_clicked();
-                            let cells = action.map_or_else(
-                                || [tr("mapping.none"), String::new(), String::new()],
-                                |a| [format_steps(&a.steps), describe_mode(a), describe_delay(a)],
-                            );
-                            for cell in cells {
-                                ui.label(cell);
-                            }
+                            double_clicked |= label.double_clicked();
+                        });
+                        let [keys, mode, delay] = action.map_or_else(
+                            || [tr("mapping.none"), tr("delay.none"), tr("delay.none")],
+                            |a| [format_steps(&a.steps), describe_mode(a), describe_delay(a)],
+                        );
+                        let quiet = action.is_none();
+                        for text in [keys, mode, delay] {
+                            row.col(|ui| {
+                                let shown = if quiet {
+                                    RichText::new(&text).weak()
+                                } else {
+                                    RichText::new(&text)
+                                };
+                                ui.add(egui::Label::new(shown).truncate())
+                                    .on_hover_text(&text);
+                            });
+                        }
+                        row.col(|ui| {
                             let gear = ui
                                 .add_enabled(allowed, egui::Button::new("⚙"))
                                 .on_hover_text(tr("mapping.configure"))
@@ -397,9 +432,9 @@ impl LinmbcApp {
                             if x.clicked() {
                                 clear = Some(code);
                             }
-                            ui.end_row();
-                        }
+                        });
                     });
+                }
             });
         if let Some(code) = configure {
             let form = mapping::MappingForm::new(code, profile.buttons.get(&code));

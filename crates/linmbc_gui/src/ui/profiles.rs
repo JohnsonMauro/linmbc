@@ -13,6 +13,8 @@ pub struct Outcome {
     pub remove: Option<String>,
     /// Where each profile's name was drawn (lets tests point at a row).
     pub name_rects: Vec<(String, Rect)>,
+    /// Where each remove button was drawn.
+    pub trash_rects: Vec<(String, Rect)>,
 }
 
 /// Draw `names` in order. `pinned` (the default profile) cannot be dragged or
@@ -52,14 +54,18 @@ pub fn profile_list(
                 outcome.picked = Some(name.clone());
             }
             if movable {
-                let trash = ui
-                    .add(egui::Button::new(
-                        RichText::new("🗑").color(super::icons::error_color(ui.visuals())),
-                    ))
-                    .on_hover_text(crate::i18n::tr("profiles.remove"));
-                if trash.clicked() {
-                    outcome.remove = Some(name.clone());
-                }
+                // pinned to the right edge, so every row's trash lines up
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let trash = ui
+                        .add(egui::Button::new(
+                            RichText::new("🗑").color(super::icons::error_color(ui.visuals())),
+                        ))
+                        .on_hover_text(crate::i18n::tr("profiles.remove"));
+                    outcome.trash_rects.push((name.clone(), trash.rect));
+                    if trash.clicked() {
+                        outcome.remove = Some(name.clone());
+                    }
+                });
             }
         });
         if movable && let Some(dragged) = row.response.dnd_release_payload::<String>() {
@@ -143,6 +149,15 @@ mod tests {
         frame(ctx, vec![Event::PointerMoved(pos)]);
         frame(ctx, vec![button(pos, true)]);
         frame(ctx, vec![button(pos, false)])
+    }
+
+    #[test]
+    fn remove_buttons_line_up_whatever_the_name_length() {
+        let ctx = egui::Context::default();
+        let layout = frame(&ctx, vec![]);
+        let rights: Vec<f32> = layout.trash_rects.iter().map(|(_, r)| r.right()).collect();
+        assert_eq!(rights.len(), 2);
+        assert!((rights[0] - rights[1]).abs() < 0.5, "{rights:?}");
     }
 
     #[test]
