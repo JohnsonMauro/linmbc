@@ -9,7 +9,7 @@ pub mod profiles;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, IntoAtoms, RichText};
 use egui_extras::{Column, TableBuilder};
 use linmbc_core::keys::Code;
 use linmbc_core::profile::{Action, Profile};
@@ -238,6 +238,12 @@ impl LinmbcApp {
     }
 
     fn language_picker(&mut self, ui: &mut egui::Ui) {
+        let flag = |code: &str| {
+            i18n::flag_svg(code).map(|svg| {
+                egui::Image::from_bytes(format!("bytes://flag-{code}.svg"), svg)
+                    .fit_to_exact_size(FLAG_SIZE)
+            })
+        };
         let current = self.settings.language.clone();
         let label = |code: &str| -> String {
             if code == AUTO {
@@ -249,26 +255,40 @@ impl LinmbcApp {
                 .map_or(code, |(_, name, _)| name)
                 .to_owned()
         };
+        // "auto" shows the flag of the language it resolved to
+        let shown_flag = if current == AUTO {
+            i18n::language()
+        } else {
+            current.clone()
+        };
         let mut chosen = None;
+        let selected = match flag(&shown_flag) {
+            Some(image) => (image, label(&current)).into_atoms(),
+            None => label(&current).into_atoms(),
+        };
         egui::ComboBox::from_id_salt("language")
-            .selected_text(label(&current))
+            .selected_text(selected)
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(current == AUTO, tr("language.auto"))
+                    .add(egui::Button::selectable(
+                        current == AUTO,
+                        tr("language.auto"),
+                    ))
                     .clicked()
                 {
                     chosen = Some(AUTO.to_owned());
                 }
                 for (code, name, _) in LANGUAGES {
-                    ui.horizontal(|ui| {
-                        if let Some(svg) = i18n::flag_svg(code) {
-                            let uri = format!("bytes://flag-{code}.svg");
-                            ui.add(egui::Image::from_bytes(uri, svg).fit_to_exact_size(FLAG_SIZE));
-                        }
-                        if ui.selectable_label(current == *code, *name).clicked() {
-                            chosen = Some((*code).to_owned());
-                        }
-                    });
+                    let item = match flag(code) {
+                        Some(image) => (image, *name).into_atoms(),
+                        None => (*name).into_atoms(),
+                    };
+                    if ui
+                        .add(egui::Button::selectable(current == *code, item))
+                        .clicked()
+                    {
+                        chosen = Some((*code).to_owned());
+                    }
                 }
             });
         if let Some(code) = chosen {
@@ -282,19 +302,39 @@ impl LinmbcApp {
             .model
             .profile_names(&self.store, &self.settings.profile_order);
         let active = self.model.state.active_profile.clone();
-        let outcome = egui::ScrollArea::vertical()
-            .id_salt("profiles")
-            .show(ui, |ui| {
-                profiles::profile_list(ui, &names, &self.model.selected, &active, DEFAULT_PROFILE)
+        // Footer pinned to the bottom (laid out bottom-up): "Add profile" across
+        // the panel, the drag hint above it, the list scrolling in what is left.
+        let (outcome, add) = ui
+            .with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y + 6.0);
+                let add = ui.add_sized(size, egui::Button::new(tr("profiles.add")));
+                if names.len() > 2 {
+                    ui.weak(tr("profiles.drag_hint"));
+                }
+                let outcome = ui
+                    .with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("profiles")
+                            .show(ui, |ui| {
+                                let selected = &self.model.selected;
+                                profiles::profile_list(
+                                    ui,
+                                    &names,
+                                    selected,
+                                    &active,
+                                    DEFAULT_PROFILE,
+                                )
+                            })
+                            .inner
+                    })
+                    .inner;
+                (outcome, add)
             })
             .inner;
         if let Some(name) = outcome.picked {
             self.model.selected = name;
         }
-        if names.len() > 2 {
-            ui.weak(tr("profiles.drag_hint"));
-        }
-        if ui.button(tr("profiles.add")).clicked() {
+        if add.clicked() {
             let taken: Vec<String> = self.store.list().into_keys().collect();
             let form =
                 game::GameForm::new((self.games)(), &taken, &self.model.state.recent_windows);
