@@ -106,6 +106,11 @@ private bus (`dbus-run-session`, isolated `XDG_*`); the installed daemon holds
 the mice, so a second one gets EBUSY. `makepkg` rewrites `pkgver=` in the
 PKGBUILD; do not commit that change.
 
+When planting a bug to prove a test fails, restore the file with `cp backup
+file` (or `touch` it after): `mv` brings back an mtime older than the last build,
+cargo then keeps the mutated build, and both tests and a window opened by hand run
+the broken code (seen 2026-12-02).
+
 ## Layout
 
 Workspace in `crates/` (virtual manifest):
