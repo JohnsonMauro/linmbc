@@ -1,5 +1,6 @@
 //! The main window: on/off, profiles, one row per mouse button, log.
 
+pub mod buttons;
 pub mod game;
 pub mod icons;
 pub mod mapping;
@@ -10,7 +11,6 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, IntoAtoms, RichText};
-use egui_extras::{Column, TableBuilder};
 use linmbc_core::keys::Code;
 use linmbc_core::profile::{Action, Profile};
 
@@ -19,16 +19,10 @@ use crate::games::{
     Game, installed_lutris_games, installed_steam_games, lutris_roots, merge_games, steam_roots,
 };
 use crate::i18n::{self, AUTO, LANGUAGES, tr, tr_with};
-use crate::keynames::format_steps;
 use crate::settings::{GuiSettings, save_settings};
 use crate::store::ProfileStore;
-use model::{
-    DEFAULT_PROFILE, LOG_TAIL_ON_START, Model, describe_delay, describe_mode, display_name,
-};
+use model::{DEFAULT_PROFILE, LOG_TAIL_ON_START, Model, display_name};
 
-const ROW_ICON: f32 = 32.0;
-/// Row height of the button table: the icon plus a little air.
-const ROW_HEIGHT: f32 = ROW_ICON + 8.0;
 /// Space between groups of controls on one line.
 const SECTION_GAP: f32 = 16.0;
 const FLAG_SIZE: egui::Vec2 = egui::Vec2::new(20.0, 15.0);
@@ -393,94 +387,22 @@ impl LinmbcApp {
         self.button_table(ui, &profile);
     }
 
-    /// One row per button. Fixed columns (icon, name, keys taking the spare
-    /// width, mode, delay, actions pinned right), so cells line up whatever the
-    /// texts and the table spans the panel.
     fn button_table(&mut self, ui: &mut egui::Ui, profile: &Profile) {
         let codes = self.model.button_codes(profile);
-        let mut configure = None;
-        let mut clear = None;
-        let header = |ui: &mut egui::Ui, key: &str| {
-            ui.label(RichText::new(tr(&format!("mapping.col_{key}"))).strong());
-        };
-        TableBuilder::new(ui)
-            .id_salt("buttons")
-            .striped(true)
-            .resizable(false)
-            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-            .column(Column::exact(ROW_ICON + 4.0))
-            .column(Column::auto().at_least(120.0))
-            .column(Column::remainder().at_least(140.0).clip(true))
-            .column(Column::auto().at_least(120.0))
-            .column(Column::auto().at_least(90.0))
-            .column(Column::exact(76.0))
-            .header(26.0, |mut row| {
-                row.col(|_| {});
-                row.col(|ui| header(ui, "button"));
-                row.col(|ui| header(ui, "keys"));
-                row.col(|ui| header(ui, "mode"));
-                row.col(|ui| header(ui, "delay"));
-                row.col(|_| {});
+        let rows: Vec<buttons::Row<'_>> = codes
+            .iter()
+            .map(|&code| buttons::Row {
+                code,
+                action: profile.buttons.get(&code),
+                allowed: self.model.can_configure(code),
             })
-            .body(|mut body| {
-                for code in codes {
-                    let action = profile.buttons.get(&code);
-                    let allowed = self.model.can_configure(code);
-                    body.row(ROW_HEIGHT, |mut row| {
-                        let mut double_clicked = false;
-                        row.col(|ui| {
-                            double_clicked |=
-                                icons::mouse_icon(ui, code, ROW_ICON).double_clicked();
-                        });
-                        row.col(|ui| {
-                            let name = mapping::button_label(code);
-                            let text = if action.is_some() {
-                                RichText::new(name).strong()
-                            } else {
-                                RichText::new(name)
-                            };
-                            let label = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
-                            double_clicked |= label.double_clicked();
-                        });
-                        let [keys, mode, delay] = action.map_or_else(
-                            || [tr("mapping.none"), tr("delay.none"), tr("delay.none")],
-                            |a| [format_steps(&a.steps), describe_mode(a), describe_delay(a)],
-                        );
-                        let quiet = action.is_none();
-                        for text in [keys, mode, delay] {
-                            row.col(|ui| {
-                                let shown = if quiet {
-                                    RichText::new(&text).weak()
-                                } else {
-                                    RichText::new(&text)
-                                };
-                                ui.add(egui::Label::new(shown).truncate())
-                                    .on_hover_text(&text);
-                            });
-                        }
-                        row.col(|ui| {
-                            let gear = ui
-                                .add_enabled(allowed, egui::Button::new("⚙"))
-                                .on_hover_text(tr("mapping.configure"))
-                                .on_disabled_hover_text(tr("mapping.left_blocked"));
-                            let x = ui
-                                .add_enabled(action.is_some(), egui::Button::new("✕"))
-                                .on_hover_text(tr("mapping.clear"));
-                            if gear.clicked() || (allowed && double_clicked) {
-                                configure = Some(code);
-                            }
-                            if x.clicked() {
-                                clear = Some(code);
-                            }
-                        });
-                    });
-                }
-            });
-        if let Some(code) = configure {
+            .collect();
+        let outcome = buttons::button_table(ui, &rows);
+        if let Some(code) = outcome.configure {
             let form = mapping::MappingForm::new(code, profile.buttons.get(&code));
             self.dialog = Some(Dialog::Mapping(form));
         }
-        if let Some(code) = clear {
+        if let Some(code) = outcome.clear {
             self.clear_button(code);
         }
     }
