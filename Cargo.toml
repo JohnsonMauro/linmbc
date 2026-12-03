@@ -13,6 +13,18 @@ publish = false
 [workspace.dependencies]
 linmbc_core = { path = "crates/linmbc_core" }
 
+# Stripped sizes measured 2026-12-03 (window / daemon): default profile 25.5 /
+# 4.4 MB; LTO + one codegen unit 19.9 / 3.4; plus panic = "abort" 17.7 / 3.0;
+# with the glow renderer (crates/linmbc_gui) 13.8 / 3.0.
+# With panic = "abort" a panic anywhere ends the process: the kernel releases
+# every grab and Restart=on-failure brings the daemon back. With unwinding, a
+# panic on a helper thread (D-Bus, tray, shortcuts) ended only that thread and
+# the daemon kept the mice grabbed without it.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"

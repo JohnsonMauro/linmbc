@@ -52,8 +52,8 @@ Website: <https://johnsonmauro.github.io/linmbc-site/>
 | **Not tested yet** | Other distributions (Debian/Ubuntu, Fedora, openSUSE…), Plasma on X11 |
 | **Not supported** | Distributions without systemd-logind (the device permission rule relies on `uaccess`); headless systems |
 
-Requirements: a graphical session with Vulkan or OpenGL (any current Mesa or
-NVIDIA driver), systemd.
+Requirements: a graphical session with OpenGL (any current Mesa or NVIDIA
+driver), systemd.
 
 ## Install
 

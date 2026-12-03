@@ -10,13 +10,12 @@ arch=(x86_64)
 url="https://github.com/JohnsonMauro/linmbc"
 license=(MIT OFL-1.1 Ubuntu-font-1.0)
 # Both programs link only glibc/libgcc; the window opens the rest at run time
-# (winit: Wayland, xkbcommon; wgpu: Vulkan, else EGL/OpenGL; fontconfig for the
+# (winit: Wayland, xkbcommon; glow: EGL/OpenGL through libglvnd; fontconfig for the
 # system fonts CJK text falls back to).
 depends=(gcc-libs glibc fontconfig libglvnd libxkbcommon systemd wayland)
 makedepends=(cargo git)
 optdepends=(
   'kwin: switch profiles automatically by the focused window (KDE Plasma)'
-  'vulkan-icd-loader: draw the window with Vulkan (OpenGL is used otherwise)'
   'libxcursor: the window on an X11 session'
   'libxi: the window on an X11 session'
   'libxrandr: the window on an X11 session'

@@ -14,7 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 linmbc_core.workspace = true
-eframe = "=0.37.0"
 egui_extras = { version = "=0.37.0", features = ["svg"] }
 futures-channel = "0.3.34"
 futures-util = "0.3.34"
@@ -22,6 +21,30 @@ serde = { version = "1.0.229", features = ["derive"] }
 zbus = "6.6.0"
 serde_json = "1.0.154"
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+
+# eframe's defaults with glow (OpenGL) in place of wgpu: the stripped window went
+# from 17.7 to 13.8 MB (release profile, 2026-12-03). xtask still renders the
+# screenshots with wgpu; it is not packaged.
+[dependencies.eframe]
+version = "=0.37.0"
+default-features = false
+features = [
+  "accesskit",
+  "clipboard",
+  "default_fonts",
+  "glow",
+  "links",
+  "system_fonts",
+  "wayland",
+  "x11",
+]
+
+# Not used directly: keeps the winit defaults eframe's "winit/default" used to turn
+# on (eframe's wayland/x11 features cover the rest).
+[dependencies.winit]
+version = "0.30.13"
+default-features = false
+features = ["wayland-csd-adwaita", "wayland-dlopen"]
 
 [dev-dependencies]
 tempfile = "3.27.0"

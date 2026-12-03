@@ -4,6 +4,9 @@
 
 - The window opens 1100 px wide: at 1000 px the button table's clear button
   was cut off in seven of the ten languages.
+- Smaller programs: the window is 13.8 MB instead of 25.5 MB, the daemon
+  3.0 MB instead of 4.4 MB. The window now draws with OpenGL only; Vulkan is
+  no longer used.
 
 ## 0.1.0a4 — rewritten in Rust
 
