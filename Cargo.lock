@@ -1887,7 +1887,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "linmbc_core"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "linmbc_daemon"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "evdev",
  "futures-channel",
@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "linmbc_gui"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "eframe",
  "egui_extras",
@@ -4664,7 +4664,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 
 [[package]]
 name = "yeslogic-fontconfig-sys"

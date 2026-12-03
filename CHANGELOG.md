@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — rewritten in Rust
+## 0.1.0a4 — rewritten in Rust
 
 - The daemon and the window are now Rust programs (`linmbc-daemon`,
   `linmbc`); Python, PySide6, dbus-python and PyGObject are no longer needed.
@@ -9,6 +9,9 @@
 - New window (egui): the same profiles, buttons, dialogs and languages.
 - Fix: clicking a game profile in the list now selects it, and double-clicking
   a button row opens its settings.
+- A profile is picked by clicking anywhere on its row, as in the old window;
+  the selected row is shown by a tinted background.
+- Screen readers name the icon-only buttons (configure, clear, remove).
 - A mouse that another program holds is logged once, not every 2 seconds.
 - Key sequences: "1, 2, 3" in the keys field presses one key after another,
   the delay apart.
