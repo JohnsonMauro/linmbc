@@ -57,6 +57,21 @@ fn lit_color(visuals: &egui::Visuals) -> egui::Color32 {
 /// Red for error text and the remove icon, per theme: #e06c75 is 5.4:1 on the
 /// dark panel but 3.0:1 on the light one; #b02a37 is 6.1:1 there. egui's own
 /// `error_fg_color` fails both (4.3 / 3.8).
+/// Opacity of the selection colour behind the selected profile row.
+const SELECTED_ROW_ALPHA: f32 = 0.35;
+
+/// Background of a list row: the selection colour made translucent when
+/// selected, a light tint while hovered, none otherwise.
+pub fn row_fill(visuals: &egui::Visuals, selected: bool, hovered: bool) -> Option<egui::Color32> {
+    if selected {
+        Some(visuals.selection.bg_fill.gamma_multiply(SELECTED_ROW_ALPHA))
+    } else if hovered {
+        Some(visuals.widgets.hovered.weak_bg_fill.gamma_multiply(0.5))
+    } else {
+        None
+    }
+}
+
 pub fn error_color(visuals: &egui::Visuals) -> egui::Color32 {
     if visuals.dark_mode {
         egui::Color32::from_rgb(0xe0, 0x6c, 0x75)
@@ -124,6 +139,7 @@ fn scaled(radius: CornerRadius, scale: f32) -> CornerRadius {
 
 #[cfg(test)]
 mod tests {
+    use super::super::contrast;
     use super::*;
 
     #[test]
@@ -136,23 +152,6 @@ mod tests {
             );
         }
         assert!(area(0x100).is_none());
-    }
-
-    /// WCAG 2.x contrast ratio between two opaque colours.
-    fn contrast(a: egui::Color32, b: egui::Color32) -> f32 {
-        let luminance = |c: egui::Color32| {
-            let channel = |v: u8| {
-                let v = f32::from(v) / 255.0;
-                if v <= 0.039_28 {
-                    v / 12.92
-                } else {
-                    ((v + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
-        };
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
     }
 
     #[test]
@@ -181,6 +180,36 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn row_text_stays_readable_on_selected_and_hovered_rows() {
+        // WCAG 1.4.3 (4.5:1) for the row text, normal and strong (active profile)
+        for visuals in [egui::Visuals::dark(), egui::Visuals::light()] {
+            for (selected, hovered) in [(true, false), (true, true), (false, true)] {
+                let fill = row_fill(&visuals, selected, hovered).unwrap();
+                let background = visuals.panel_fill.blend(fill);
+                for text in [
+                    visuals.widgets.inactive.text_color(),
+                    visuals.strong_text_color(),
+                ] {
+                    let ratio = contrast(text, background);
+                    assert!(
+                        ratio >= 4.5,
+                        "dark_mode={} selected={selected} hovered={hovered} ratio={ratio}",
+                        visuals.dark_mode
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn selected_row_is_tinted_and_an_idle_row_is_not() {
+        let visuals = egui::Visuals::dark();
+        assert_eq!(row_fill(&visuals, false, false), None);
+        let fill = row_fill(&visuals, true, false).unwrap();
+        assert!(fill.a() > 0 && fill.a() < 255, "translucent: {fill:?}");
     }
 
     #[test]

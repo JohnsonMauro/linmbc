@@ -40,6 +40,7 @@ for both themes (`ctx.set_style_of(Theme::Dark, ..)` and `Theme::Light`, or
 | Where | Colour | Use | Contrast (dark / light) |
 |---|---|---|---|
 | `ui/icons.rs` `error_color()` | `#e06c75` dark, `#b02a37` light | error text in `ui/mapping.rs` and `ui/game.rs`, 🗑 in `ui/profiles.rs` | 5.39 / 6.1 |
+| `ui/icons.rs` `row_fill()` | `selection.bg_fill` at 35 % opacity (selected), `hovered.weak_bg_fill` at 50 % (hover) | profile row background (user, 2026-12-02: selection shown by a translucent fill) | row text (`inactive` 215 / `strong`) ≥ 4.5:1 on it, both themes |
 | `ui/icons.rs` `lit_color()` | `selection.stroke.color` | lit button in the mouse icons | 12.41 / 7.81 |
 
 Both are asserted in the `ui/icons.rs` tests (`error_color` ≥ 4.5:1 on panel and
@@ -65,7 +66,8 @@ function, picked per theme (`visuals.dark_mode`), with its pair added to the tes
 - `ui.scope(|ui| { ui.visuals_mut().widgets.inactive = ..; .. })` restyles only what
   is drawn inside the scope — for one kind of button without touching the rest.
 - `Button::selectable(selected, text)` draws a frame only when selected
-  (`frame_when_inactive(selected)`); the profile list and the game list use it.
+  (`frame_when_inactive(selected)`); the game list uses it. The profile list paints
+  its own full-width rows (`profiles::profile_row`, fill from `icons::row_fill`).
 - `Button::new(..).frame_when_inactive(false)` shows a frame only on hover/press.
 - `egui::Frame::new().fill(..).stroke(..).corner_radius(..).inner_margin(..)` for a
   box; a frame has one border colour, so extras (an accent bar on one edge) are
@@ -100,14 +102,16 @@ at start (it rebuilds the atlas), and its licence added to the package.
 
 ## Contrast as a test
 
-`ui/icons.rs` tests hold the WCAG 2.x relative-luminance formula (`contrast`) and
+`ui::contrast` (`#[cfg(test)]` in `ui/mod.rs`) holds the WCAG 2.x
+relative-luminance formula; the `ui/icons.rs` tests use it, e.g.
 `lit_button_stands_out_from_the_panel_in_both_themes`, which loops over
 `Visuals::dark()` and `Visuals::light()`. Every colour that carries meaning gets a
 pair there: text ≥ 4.5:1 on each surface it can sit on (`panel_fill`,
 `window_fill` for dialogs, `extreme_bg_color` for fields), graphics and outlines
-≥ 3:1. If a second module needs the formula, move it to a shared `#[cfg(test)]`
-helper rather than copying it. Prove a new assertion by planting a failing colour
-once.
+≥ 3:1. A translucent fill is checked on `panel_fill.blend(fill)`. Prove a new
+assertion by planting a failing colour once (egui's dark button text is gray 215,
+readable even on opaque `selection.bg_fill`: making the fill opaque does not fail
+the row test, a light fill does).
 
 ## Measuring layout without a screenshot
 

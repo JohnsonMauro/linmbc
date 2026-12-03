@@ -23,6 +23,24 @@ use crate::settings::{GuiSettings, save_settings};
 use crate::store::ProfileStore;
 use model::{DEFAULT_PROFILE, LOG_TAIL_ON_START, Model, display_name};
 
+/// WCAG 2.x contrast ratio between two opaque colours.
+#[cfg(test)]
+pub(crate) fn contrast(a: egui::Color32, b: egui::Color32) -> f32 {
+    let luminance = |c: egui::Color32| {
+        let channel = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.039_28 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+    };
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
 /// Labels of the buttons in a frame's AccessKit tree (what a screen reader reads).
 #[cfg(test)]
 pub(crate) fn button_labels(output: &egui::FullOutput) -> Vec<String> {

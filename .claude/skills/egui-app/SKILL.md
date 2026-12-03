@@ -173,12 +173,16 @@ Where interactive widgets overlap, the one added last wins the input
 
 - `Ui::dnd_drag_source(id, payload, |ui| ui.add(button))` adds the contents, then a
   drag-only `interact` over them, so the button never gets a click (the profile
-  could be dragged but not picked). `ui/profiles.rs` instead gives the button
-  itself `Sense::click_and_drag()`, calls `DragAndDrop::set_payload` on
-  `drag_started()` (egui clears it on release), draws the dragged label in an
-  `Area` with `Order::Tooltip` at `pointer_interact_pos()`, and reads drops with
-  `row.response.dnd_release_payload::<String>()`. A click with no motion still
-  reports `clicked()`.
+  could be dragged but not picked). `ui/profiles.rs` instead makes the whole row
+  one widget (`profile_row`: `allocate_exact_size` full width, 28 pt, with
+  `Sense::click_and_drag()`), paints its fill and name itself, and adds the 🗑
+  button afterwards with `ui.put` so the button wins its own clicks (user,
+  2026-12-02: pick a profile by clicking anywhere on its row, as in the Qt
+  version). It calls `DragAndDrop::set_payload` on `drag_started()` (egui clears
+  it on release), draws the dragged label in an `Area` with `Order::Tooltip` at
+  `pointer_interact_pos()`, and reads drops with
+  `row.pick.dnd_release_payload::<String>()` (`contains_pointer`, so it works while
+  another row is dragged). A click with no motion still reports `clicked()`.
 - `ui.horizontal(…).response` only senses hover: its `clicked()`/
   `double_clicked()` are never true. The button table makes the mouse icon
   (`icons::mouse_icon`, `Sense::click()`) and the name
