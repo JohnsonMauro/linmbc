@@ -1,7 +1,10 @@
 //! The profiles directory as the GUI sees it: list, create, edit, rename, delete.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use linmbc_core::profile::{Profile, load, save};
 
@@ -26,14 +29,31 @@ pub fn slug(name: &str) -> String {
     }
 }
 
+type Entries = BTreeMap<String, (PathBuf, Profile)>;
+
+/// What tells a profile file changed: path, inode (saves rename a new file in),
+/// modification time and size (an editor writing in place).
+type Stamp = (PathBuf, u64, Option<SystemTime>, u64);
+
 #[derive(Debug, Clone)]
 pub struct ProfileStore {
     directory: PathBuf,
+    /// Last scan, reused while no profile file changed: the window lists the
+    /// profiles on every repaint, and parsing them all each time is waste.
+    cache: RefCell<Option<(Vec<Stamp>, Entries)>>,
+    /// Profile files parsed so far (tests check the cache with it).
+    #[cfg(test)]
+    parses: std::cell::Cell<usize>,
 }
 
 impl ProfileStore {
     pub fn new(directory: PathBuf) -> Self {
-        Self { directory }
+        Self {
+            directory,
+            cache: RefCell::new(None),
+            #[cfg(test)]
+            parses: std::cell::Cell::new(0),
+        }
     }
 
     /// Valid profiles by name; broken files are skipped (the daemon logs them).
@@ -73,25 +93,42 @@ impl ProfileStore {
         std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    fn scan(&self) -> BTreeMap<String, (PathBuf, Profile)> {
-        let mut paths: Vec<PathBuf> =
-            std::fs::read_dir(&self.directory).map_or_default(|entries| {
-                entries
-                    .flatten()
-                    .map(|e| e.path())
-                    .filter(|p| p.extension().is_some_and(|x| x == "toml"))
-                    .collect()
-            });
-        paths.sort();
+    fn scan(&self) -> Entries {
+        let stamps = self.stamps();
+        if let Some((seen, entries)) = self.cache.borrow().as_ref()
+            && *seen == stamps
+        {
+            return entries.clone();
+        }
         let mut entries = BTreeMap::new();
-        for path in paths {
-            if let Ok(profile) = load(&path) {
+        for (path, ..) in &stamps {
+            #[cfg(test)]
+            self.parses.set(self.parses.get() + 1);
+            if let Ok(profile) = load(path) {
                 entries
                     .entry(profile.name.clone())
-                    .or_insert((path, profile));
+                    .or_insert((path.clone(), profile));
             }
         }
+        *self.cache.borrow_mut() = Some((stamps, entries.clone()));
         entries
+    }
+
+    /// The `*.toml` files, sorted by path (the first file wins a duplicate name).
+    fn stamps(&self) -> Vec<Stamp> {
+        let mut stamps: Vec<Stamp> = std::fs::read_dir(&self.directory).map_or_default(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+                .map(|path| match std::fs::metadata(&path) {
+                    Ok(m) => (path, m.ino(), m.modified().ok(), m.len()),
+                    Err(_) => (path, 0, None, 0),
+                })
+                .collect()
+        });
+        stamps.sort();
+        stamps
     }
 
     fn free_path(&self, stem: &str) -> PathBuf {
@@ -155,6 +192,29 @@ mod tests {
         std::fs::write(dir.path().join("broken.toml"), "name = ").unwrap();
         let store = ProfileStore::new(dir.path().into());
         assert_eq!(store.list().keys().collect::<Vec<_>>(), vec!["A"]);
+    }
+
+    #[test]
+    fn list_parses_files_again_only_when_they_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ProfileStore::new(dir.path().into());
+        store.save(&named("A"), None).unwrap();
+        store.list();
+        store.list();
+        assert_eq!(store.parses.get(), 1, "unchanged folder parsed again");
+
+        let edited = Profile {
+            name: "A".into(),
+            buttons: BTreeMap::from([(BTN_SIDE, Action::hold(vec![KEY_1]))]),
+            ..Profile::default()
+        };
+        save(&edited, &dir.path().join("a.toml")).unwrap(); // outside the store
+        assert_eq!(store.list().get("A"), Some(&edited));
+
+        save(&named("B"), &dir.path().join("b.toml")).unwrap();
+        assert_eq!(store.list().keys().collect::<Vec<_>>(), vec!["A", "B"]);
+        std::fs::remove_file(dir.path().join("a.toml")).unwrap();
+        assert_eq!(store.list().keys().collect::<Vec<_>>(), vec!["B"]);
     }
 
     #[test]

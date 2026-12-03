@@ -312,6 +312,15 @@ mod tests {
     }
 
     #[test]
+    fn only_the_first_state_asks_for_the_log_tail() {
+        let (_dir, store) = store();
+        let mut model = up();
+        assert!(!model.apply(Event::Log("early".into()), &store));
+        assert!(model.apply(state(false), &store));
+        assert!(!model.apply(state(true), &store));
+    }
+
+    #[test]
     fn state_and_action_are_shown_apart() {
         let (_dir, store) = store();
         let mut model = up();

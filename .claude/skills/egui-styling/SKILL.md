@@ -88,7 +88,7 @@ widget here:
   lit part `lit_color(visuals)` = `visuals.selection.stroke.color`.
 - An icon-only button needs words for screen readers:
   `response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label))` plus
-  `on_hover_text(label)` (egui-app §Accessibility lists the buttons missing it).
+  `on_hover_text(label)` (egui-app §Accessibility: how the icon-only buttons do it and how it is tested).
 
 ## Fonts
 

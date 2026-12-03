@@ -211,20 +211,24 @@ bus, and `Available(false)` makes the model start the daemon.
 
 eframe's default features include `accesskit` (the crate keeps the defaults), so the
 window is exposed to screen readers. Text widgets carry their text as the name. The
-icon-only buttons (`⚙` and `✕` in the button table, `🗑` in the profile list) have
-hover text but no `widget_info`, so a screen reader reads the glyph. When touching
-one, add
-`response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, tr(..)))`.
+icon-only buttons (`⚙` and `✕` in the button table, `🗑` in the profile list) call
+`response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, tr(..)))` after
+`ui.add`: it replaces the glyph the `Button` registered as its label. A new icon-only
+button does the same.
+
+Tested without a window (`ui::button_labels` in `ui/mod.rs`):
+`ctx.enable_accesskit()` before `run_ui`, then the button nodes' `label()` in
+`output.platform_output.accesskit_update` (tests in `ui/profiles.rs`, `ui/buttons.rs`;
+seen failing with the glyphs before the fix).
 
 ## Per-frame cost
 
 Whatever `ui` does runs on every repaint (each pointer move over the window).
 
-- `ProfileStore::list()` scans `~/.config/linmbc/profiles/` and parses every TOML.
-  Today `profiles_panel` (`Model::profile_names`) and `profile_panel`
-  (`Model::selected_profile`) each call it every frame. Do not add more calls in
-  drawing code; a cache refreshed on save, delete and `StateChanged` would remove
-  these.
+- `ProfileStore::list()` is called every frame (`Model::profile_names`,
+  `Model::selected_profile`). It stats the `*.toml` files (path, inode, mtime, size)
+  and parses them again only when that changed; otherwise it clones the cached
+  map. Hand edits and the store's own atomic saves both change the stamp.
 - Build hover text that needs work with `on_hover_ui(|ui| …)` (built only while
   hovered); plain `on_hover_text(tr(..))` is a catalog lookup.
 - Ids in a loop: tuples, not `format!`.

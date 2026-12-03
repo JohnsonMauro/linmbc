@@ -14,7 +14,7 @@ use eframe::egui::{self, IntoAtoms, RichText};
 use linmbc_core::keys::Code;
 use linmbc_core::profile::{Action, Profile};
 
-use crate::client::{Client, Event, Request};
+use crate::client::{Client, Request};
 use crate::games::{
     Game, installed_lutris_games, installed_steam_games, lutris_roots, merge_games, steam_roots,
 };
@@ -22,6 +22,19 @@ use crate::i18n::{self, AUTO, LANGUAGES, tr, tr_with};
 use crate::settings::{GuiSettings, save_settings};
 use crate::store::ProfileStore;
 use model::{DEFAULT_PROFILE, LOG_TAIL_ON_START, Model, display_name};
+
+/// Labels of the buttons in a frame's AccessKit tree (what a screen reader reads).
+#[cfg(test)]
+pub(crate) fn button_labels(output: &egui::FullOutput) -> Vec<String> {
+    output
+        .platform_output
+        .accesskit_update
+        .iter()
+        .flat_map(|update| &update.nodes)
+        .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
+        .filter_map(|(_, node)| node.label().map(String::from))
+        .collect()
+}
 
 /// Space between groups of controls on one line.
 const SECTION_GAP: f32 = 16.0;
@@ -506,9 +519,7 @@ impl LinmbcApp {
 impl eframe::App for LinmbcApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         for event in self.client.drain() {
-            let first_state = matches!(event, Event::State(_)) && !self.model.have_state;
-            self.model.apply(event, &self.store);
-            if first_state {
+            if self.model.apply(event, &self.store) {
                 self.load_log_tail();
             }
         }

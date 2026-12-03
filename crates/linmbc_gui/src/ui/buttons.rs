@@ -197,6 +197,13 @@ fn draw_row(row: &mut egui_extras::TableRow<'_, '_>, data: Row<'_>, name: &str, 
         let x = ui
             .add_enabled(action.is_some(), egui::Button::new("✕"))
             .on_hover_text(tr("mapping.clear"));
+        // the glyphs are no names for a screen reader
+        let label_as = |response: &egui::Response, enabled: bool, key: &'static str| {
+            response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tr(key)));
+        };
+        label_as(&gear, allowed, "mapping.configure");
+        label_as(&x, action.is_some(), "mapping.clear");
         if gear.clicked() || (allowed && double_clicked) {
             out.configure = Some(code);
         }
@@ -235,6 +242,30 @@ mod tests {
             output.textures_delta.clear();
         }
         result
+    }
+
+    #[test]
+    fn icon_buttons_are_named_for_screen_readers() {
+        let action = Action::hold(vec![KEY_1]);
+        let rows = [Row {
+            code: BTN_SIDE,
+            action: Some(&action),
+            allowed: true,
+        }];
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 600.0))),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            button_table(ui, &rows);
+        });
+        output.textures_delta.clear();
+        let labels = super::super::button_labels(&output);
+        assert!(labels.contains(&tr("mapping.configure")), "{labels:?}");
+        assert!(labels.contains(&tr("mapping.clear")), "{labels:?}");
+        assert!(!labels.iter().any(|l| l == "⚙" || l == "✕"), "{labels:?}");
     }
 
     #[test]
