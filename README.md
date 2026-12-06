@@ -8,7 +8,7 @@ for Windows.
 
 LinMBC is an independent project and is not affiliated with Highrez.
 
-> **Status:** alpha (0.1.0a5). Usable on KDE Plasma 6 (Wayland); tested on
+> **Status:** alpha (0.1.0a6). Usable on KDE Plasma 6 (Wayland); tested on
 > CachyOS with Last Epoch (Steam/Proton) and Diablo IV (Lutris). Expect rough
 > edges and please [report what breaks](https://github.com/JohnsonMauro/linmbc/issues).
 

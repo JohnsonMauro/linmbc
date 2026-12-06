@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.0a6 — type key sequences, one window, start at login
+
+- Key sequences are typed as they are pressed: `erf` presses E, then R, then
+  F, the delay apart. `+` still joins keys pressed together (`E+R`,
+  `Ctrl+2`) and commas mix both (`erf, Ctrl+2`). A key name wins over its
+  letters: `end` is the End key, `e, n, d` the three letters. Profiles saved
+  as `E+R+F` keep pressing the keys together.
+- One window at a time: clicking the tray icon or opening LinMBC again brings
+  the open window forward instead of opening another one.
+- "Start at login", in the window's top bar and the tray menu, turns starting
+  with the session on or off.
+- Fix: "Quit" in the tray did nothing while the window was open (the window
+  started the background service again at once). Quit now closes the window
+  too.
+
 ## 0.1.0a5 — smaller programs, clearer key errors
 
 - The window opens 1100 px wide: at 1000 px the button table's clear button
