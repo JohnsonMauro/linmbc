@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0a7 — a dot in the tray while a macro plays
+
+- The tray icon shows a small green dot while a toggle loop or a repeat is
+  playing, and its tooltip says "Macro running". The dot goes away when the
+  loop is clicked off, the repeat ends or the profile changes. Single taps
+  and held keys do not light it.
+
 ## 0.1.0a6 — type key sequences, one window, start at login
 
 - Key sequences are typed as they are pressed: `erf` presses E, then R, then
