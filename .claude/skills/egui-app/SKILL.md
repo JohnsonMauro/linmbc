@@ -268,7 +268,27 @@ daemon runs. `tray-icon`/`ksni` were not used: both sit on zbus 5.
   `gui.toml` each time the menu is built.
 - "Open" starts the window with `systemd-run --user --quiet --collect -- linmbc`
   (sibling binary first), so it is not in the service's cgroup and survives a
-  daemon restart.
+  daemon restart. A second `linmbc` does not open: it calls `Raise` on the first
+  (bus name `io.github.johnsonmauro.LinMBC.Window`, `instance.rs`) and exits. The
+  first un-minimises, asks for focus and attention, and on KDE runs
+  `kwin/raise.js` through KWin's scripting (winit's Wayland `focus_window` is a
+  no-op). `instance.rs` tests the claim on its own `dbus-daemon`, never the
+  session bus (a test there would raise the user's window over the game).
+- "Quit" first calls `Quit` on that window name (`bus::close_open_window`), then
+  stops the daemon. Without it the window saw the daemon vanish
+  (`Available(false)` → `StartDaemon`) and started the packaged one again, so
+  Quit seemed to do nothing (2026-12-06). The window sets `Remote::quit` before
+  its reply; `logic()` checks it before draining events and `Model::quit` drops
+  any queued `StartDaemon`. zbus 6 reports a name nobody owns as
+  `Error::FDO(ServiceUnknown)`, not `MethodError` (the test caught it).
+- "Start at login" (`AUTOSTART`, a checkmark, only when `systemctl --user
+  is-enabled linmbc.service` says enabled/disabled): the state lives in
+  `Shared::autostart`, not in `TrayState` (the main loop does not own it). It is
+  read at `Tray::new` and again in `AboutToShow(0)` (the window may have changed
+  it), which bumps the revision and emits `LayoutUpdated`. The click runs in
+  `Menu::clicked` (it needs the shared state) and logs through `Command::Log`. The
+  window shows the same switch in the top bar (`Model::autostart`, reread when
+  the window gains focus).
 - Read-only look at a running tray: `qdbus6 org.kde.StatusNotifierWatcher
   /StatusNotifierWatcher org.kde.StatusNotifierWatcher.RegisteredStatusNotifierItems`,
   and `gdbus call --session --dest io.github.johnsonmauro.LinMBC --object-path

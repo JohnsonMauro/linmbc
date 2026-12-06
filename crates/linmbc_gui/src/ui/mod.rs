@@ -8,6 +8,7 @@ pub mod model;
 pub mod profiles;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, IntoAtoms, RichText};
@@ -19,6 +20,7 @@ use crate::games::{
     Game, installed_lutris_games, installed_steam_games, lutris_roots, merge_games, steam_roots,
 };
 use crate::i18n::{self, AUTO, LANGUAGES, tr, tr_with};
+use crate::instance::Remote;
 use crate::settings::{GuiSettings, save_settings};
 use crate::store::ProfileStore;
 use model::{DEFAULT_PROFILE, LOG_TAIL_ON_START, Model, display_name};
@@ -79,6 +81,11 @@ pub struct LinmbcApp {
     log_open: bool,
     /// The selected profile's match list being typed, and whose it is.
     window_edit: (String, String),
+    /// The window had the focus last frame (gaining it rereads the autostart switch).
+    focused: bool,
+    /// What other programs asked over the bus: come forward (a second launch),
+    /// close (the tray's "Quit").
+    remote: Arc<Remote>,
 }
 
 impl std::fmt::Debug for LinmbcApp {
@@ -103,17 +110,40 @@ impl LinmbcApp {
         settings: GuiSettings,
         settings_path: PathBuf,
     ) -> Self {
+        let mut model = Model::default();
+        model.refresh_autostart();
         Self {
             client,
             store,
             settings,
             settings_path,
             games: installed_games,
-            model: Model::default(),
+            model,
             dialog: None,
             log_open: false,
             window_edit: (String::new(), String::new()),
+            focused: false,
+            remote: Arc::default(),
         }
+    }
+
+    /// Come forward when another launch asks, close when the tray quits (see
+    /// `instance`).
+    #[must_use]
+    pub fn with_remote(mut self, remote: Arc<Remote>) -> Self {
+        self.remote = remote;
+        self
+    }
+
+    /// Un-minimise and ask for the focus. Under Wayland the focus request does
+    /// nothing (`KWin` activates the window itself, `instance`); elsewhere the
+    /// attention request at least marks it in the taskbar.
+    fn come_forward(ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+            egui::UserAttentionType::Informational,
+        ));
     }
 
     fn flush(&mut self) {
@@ -229,6 +259,8 @@ impl LinmbcApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.language_picker(ui);
                 ui.label(tr("language.label"));
+                ui.add_space(SECTION_GAP);
+                self.autostart_switch(ui);
             });
         });
         ui.horizontal_wrapped(|ui| {
@@ -239,6 +271,20 @@ impl LinmbcApp {
                 ui.weak(line);
             }
         });
+    }
+
+    /// Start the daemon at login (the tray menu offers the same); hidden when the
+    /// systemd unit is not there (a source checkout).
+    fn autostart_switch(&mut self, ui: &mut egui::Ui) {
+        let Some(mut enabled) = self.model.autostart else {
+            return;
+        };
+        let response = ui
+            .checkbox(&mut enabled, tr("autostart.label"))
+            .on_hover_text(tr("autostart.tooltip"));
+        if response.changed() {
+            self.model.set_autostart(enabled);
+        }
     }
 
     /// Profile used whatever window has the focus (the tray menu offers the same).
@@ -536,11 +582,24 @@ impl LinmbcApp {
 
 impl eframe::App for LinmbcApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // before the events: the daemon stopping on request is not restarted
+        if self.remote.quit_asked() && !self.model.quitting {
+            self.model.quit();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         for event in self.client.drain() {
             if self.model.apply(event, &self.store) {
                 self.load_log_tail();
             }
         }
+        if self.remote.take_raise() {
+            Self::come_forward(ctx);
+        }
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(false));
+        if focused && !self.focused {
+            self.model.refresh_autostart();
+        }
+        self.focused = focused;
         self.model.tick(Instant::now());
         self.flush();
         if self.model.pending.is_some() {

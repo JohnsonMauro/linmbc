@@ -24,13 +24,15 @@ Website: <https://johnsonmauro.github.io/linmbc-site/>
 - Each button can **hold** the keys, press them **once**, **toggle** a loop
   (until clicked again) or **repeat** them N times, with a fixed or random
   delay.
-- **Key sequences**: `1, 2, 3` presses one key after another, the delay apart
-  (each step can be a combo, like `Ctrl+2`).
+- **Key sequences**: type `erf` and the button presses E, then R, then F, the
+  delay apart. Keys pressed together are joined with `+` (`E+R`, `Ctrl+2`);
+  commas mix both (`erf, Ctrl+2`).
 - Switches profiles automatically when the focused window changes (KDE
   Plasma). Outside a game the `Default` profile applies.
 - Or lock one profile by hand, from the window or the **tray icon** — also
   the way to switch profiles on desktops other than KDE.
-- Tray menu: remapping on/off, profile, open the window, quit. Global
+- Tray menu: remapping on/off, profile, start at login, open the window
+  (one window at a time: it brings the open one forward), quit. Global
   shortcuts for "on/off" and "next profile" can be set in KDE's System
   Settings → Shortcuts → LinMBC.
 - "Add profile" lists your installed Steam and Lutris games and fills in the
@@ -88,6 +90,9 @@ Then start the daemon now and at every login:
 ```bash
 systemctl --user enable --now linmbc.service
 ```
+
+**Start at login**, in the window and in the tray menu, turns the second part
+on or off later.
 
 Open **LinMBC** from the application menu (if the daemon is not running, the
 app starts it) and press **Turn on**. The daemon remembers that choice.

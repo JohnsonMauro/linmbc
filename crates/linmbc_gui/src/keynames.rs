@@ -191,19 +191,99 @@ fn split(text: &str) -> Vec<String> {
     parts.into_iter().map(|p| p.trim().to_owned()).collect()
 }
 
-/// "1, Ctrl+er" -> one combo per step (a sequence); see [`parse_keys`] for a step.
+/// "erf, Ctrl+2" -> one combo per step (a sequence). Commas separate parts; a
+/// part with "+" is one step of keys pressed together (see [`parse_keys`]); a
+/// part without is typed keys one after another ("erf" = E, then R, then F).
 pub fn parse_steps(text: &str) -> Result<Vec<Vec<Code>>, KeysError> {
-    text.split(linmbc_core::profile::STEP_SEPARATOR)
-        .map(parse_keys)
-        .collect()
+    let mut steps = Vec::new();
+    for part in text.split(linmbc_core::profile::STEP_SEPARATOR) {
+        if split(part).len() > 1 {
+            steps.push(parse_keys(part)?);
+        } else {
+            steps.extend(typed_steps(part)?.into_iter().map(|code| vec![code]));
+        }
+    }
+    Ok(steps)
 }
 
+/// A part without "+": a key name ("end", "num 5", "right ctrl"), or else each
+/// word is a key name ("space") or its characters, one key after another.
+fn typed_steps(part: &str) -> Result<Vec<Code>, KeysError> {
+    let words: Vec<String> = part.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return Err(KeysError::Empty);
+    }
+    let table = lookup();
+    if let Some(code) = table.get(&words.join(" ")) {
+        return Ok(vec![*code]);
+    }
+    let mut codes = Vec::new();
+    for word in &words {
+        if let Some(code) = table.get(word) {
+            codes.push(*code);
+            continue;
+        }
+        for ch in word.chars() {
+            let code = table
+                .get(ch.encode_utf8(&mut [0; 4]) as &str)
+                .ok_or_else(|| KeysError::Unknown(word.clone()))?;
+            codes.push(*code);
+        }
+    }
+    Ok(codes)
+}
+
+/// Steps as the keys field shows them: single letters and digits in a row are
+/// written together as typed ("erf"), anything else after a comma ("Ctrl+2").
+/// Falls back to one comma per step when the short form would read back
+/// differently ("end" would be the End key).
 pub fn format_steps(steps: &[Vec<Code>]) -> String {
-    steps
-        .iter()
-        .map(|step| format_keys(step))
-        .collect::<Vec<_>>()
-        .join(", ")
+    let plain = || {
+        steps
+            .iter()
+            .map(|step| format_keys(step))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    // two or more typed characters in a row are written together; a lone one as its name
+    let flush = |run: &mut Vec<&Vec<Code>>, parts: &mut Vec<String>| match run.as_slice() {
+        [] => {}
+        [single] => parts.push(format_keys(single)),
+        several => {
+            parts.push(several.iter().filter_map(|step| typed_char(step)).collect());
+        }
+    };
+    let mut parts: Vec<String> = Vec::new();
+    let mut run: Vec<&Vec<Code>> = Vec::new();
+    for step in steps {
+        if typed_char(step).is_some() {
+            run.push(step);
+            continue;
+        }
+        flush(&mut run, &mut parts);
+        run.clear();
+        parts.push(format_keys(step));
+    }
+    flush(&mut run, &mut parts);
+    let short = parts.join(", ");
+    if parse_steps(&short).is_ok_and(|parsed| parsed == steps) {
+        short
+    } else {
+        plain()
+    }
+}
+
+/// The character a step is typed as: a single letter or digit key, lowercase.
+fn typed_char(step: &[Code]) -> Option<char> {
+    let [code] = step else {
+        return None;
+    };
+    let name = key_name(*code);
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) if ch.is_ascii_alphanumeric() => Some(ch.to_ascii_lowercase()),
+        _ => None,
+    }
 }
 
 pub fn format_keys(codes: &[Code]) -> String {
@@ -243,7 +323,8 @@ mod tests {
             ("Esc", &["KEY_ESC"]),
             (";", &["KEY_SEMICOLON"]),
             ("Q", &["KEY_Q"]),
-            // typed letters with no "+" are pressed together, like the other macro tool
+            // within one "+" step, letters written together are pressed together
+            // (parse_steps reads "er" with no "+" as E, then R)
             ("er", &["KEY_E", "KEY_R"]),
             ("ER", &["KEY_E", "KEY_R"]),
             ("Ctrl+er", &["KEY_LEFTCTRL", "KEY_E", "KEY_R"]),
@@ -275,8 +356,74 @@ mod tests {
             format_steps(&[codes(&["KEY_1"]), codes(&["KEY_LEFTCTRL", "KEY_COMMA"])]),
             "1, Ctrl+Comma"
         );
-        for bad in ["1,", ",1", "1,,2", ""] {
+        for bad in ["1,", ",1", "1,,2", "", "e!", "Ctrl+e!"] {
             assert!(parse_steps(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    fn steps(names: &[&str]) -> Vec<Vec<Code>> {
+        names.iter().map(|n| codes(&[n])).collect()
+    }
+
+    #[test]
+    fn typed_keys_without_plus_are_one_after_another() {
+        let cases: &[(&str, &[&str])] = &[
+            ("erf", &["KEY_E", "KEY_R", "KEY_F"]),
+            ("ERF", &["KEY_E", "KEY_R", "KEY_F"]),
+            ("e r f", &["KEY_E", "KEY_R", "KEY_F"]),
+            ("123", &["KEY_1", "KEY_2", "KEY_3"]),
+            // the same key twice is fine one after another
+            ("test", &["KEY_T", "KEY_E", "KEY_S", "KEY_T"]),
+            // a key name wins over its letters, as a whole or word by word
+            ("end", &["KEY_END"]),
+            ("Right Ctrl", &["KEY_RIGHTCTRL"]),
+            ("Num 5", &["KEY_KP5"]),
+            ("space e", &["KEY_SPACE", "KEY_E"]),
+            ("e, n, d", &["KEY_E", "KEY_N", "KEY_D"]),
+            ("er, space", &["KEY_E", "KEY_R", "KEY_SPACE"]),
+        ];
+        for (text, names) in cases {
+            assert_eq!(parse_steps(text), Ok(steps(names)), "{text}");
+        }
+        // "+" still joins keys pressed together, in one step
+        assert_eq!(
+            parse_steps("E+R+F"),
+            Ok(vec![codes(&["KEY_E", "KEY_R", "KEY_F"])])
+        );
+        assert_eq!(
+            parse_steps("erf, Ctrl+2"),
+            Ok(vec![
+                codes(&["KEY_E"]),
+                codes(&["KEY_R"]),
+                codes(&["KEY_F"]),
+                codes(&["KEY_LEFTCTRL", "KEY_2"]),
+            ])
+        );
+        assert_eq!(parse_steps("e!"), Err(KeysError::Unknown("e!".into())));
+    }
+
+    #[test]
+    fn steps_are_shown_as_typed_and_read_back_the_same() {
+        let cases: &[(Vec<Vec<Code>>, &str)] = &[
+            (steps(&["KEY_E", "KEY_R", "KEY_F"]), "erf"),
+            (steps(&["KEY_E"]), "E"),
+            (vec![codes(&["KEY_E", "KEY_R", "KEY_F"])], "E+R+F"),
+            (
+                vec![
+                    codes(&["KEY_1"]),
+                    codes(&["KEY_2"]),
+                    codes(&["KEY_LEFTCTRL", "KEY_Q"]),
+                    codes(&["KEY_3"]),
+                ],
+                "12, Ctrl+Q, 3",
+            ),
+            (steps(&["KEY_SPACE", "KEY_E"]), "Space, E"),
+            // "end" would read back as the End key: one step per comma instead
+            (steps(&["KEY_E", "KEY_N", "KEY_D"]), "E, N, D"),
+        ];
+        for (value, text) in cases {
+            assert_eq!(format_steps(value), *text);
+            assert_eq!(parse_steps(text).as_ref(), Ok(value), "{text}");
         }
     }
 

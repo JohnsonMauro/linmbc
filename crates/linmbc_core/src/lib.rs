@@ -1,10 +1,13 @@
 //! `LinMBC` logic without device I/O: key names, remapping, timed actions,
 //! profiles, mouse discovery from sysfs, the daemon's policy (`Service`), and
-//! the translations and window settings both programs read.
+//! the translations and window settings both programs read, and the switch
+//! that starts the daemon at login (`autostart`, through `systemctl --user`),
+//! and the open window's bus name (`window`).
 //!
 //! The daemon crate plugs evdev, uinput and D-Bus into the traits in `service`.
 
 pub mod actions;
+pub mod autostart;
 pub mod config;
 pub mod devices;
 pub mod i18n;
@@ -18,3 +21,4 @@ pub mod service;
 pub mod settings;
 pub mod tomlw;
 pub mod translator;
+pub mod window;

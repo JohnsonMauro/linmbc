@@ -2,8 +2,8 @@
 //! menu, served on the daemon's own connection (zbus 6; no GTK, no second D-Bus
 //! library), so it is there whenever the daemon runs.
 //!
-//! Menu: remapping on/off, the profile (automatic or locked to one), open the
-//! window, quit. Left click opens the window, middle click turns remapping on or
+//! Menu: remapping on/off, the profile (automatic or locked to one), start at
+//! login (when the systemd unit is there), open the window, quit. Left click opens the window, middle click turns remapping on or
 //! off. KDE Plasma hosts it natively; desktops without a `StatusNotifierWatcher`
 //! simply show no icon, and the window offers the same actions.
 //!
@@ -14,13 +14,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use linmbc_core::autostart;
 use linmbc_core::i18n::{resolve, system_locale, tr_in};
 use linmbc_core::settings::{load_settings, settings_path};
 use serde::Serialize;
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, OwnedObjectPath, OwnedVariant, Structure, Type, Variant};
 
-use crate::bus::{BUS_NAME, Command, Mailbox};
+use crate::bus::{self, BUS_NAME, Command, Mailbox};
 
 pub const ITEM_PATH: &str = "/StatusNotifierItem";
 pub const MENU_PATH: &str = "/MenuBar";
@@ -37,6 +38,8 @@ const REMAPPING: i32 = 1;
 const PROFILE_MENU: i32 = 3;
 const OPEN: i32 = 5;
 const QUIT: i32 = 6;
+const AUTOSTART: i32 = 7;
+const AUTOSTART_SEPARATOR: i32 = 8;
 const AUTOMATIC: i32 = 100;
 const FIRST_PROFILE: i32 = 101;
 
@@ -53,6 +56,8 @@ pub struct TrayState {
 #[derive(Debug, Default)]
 struct Shared {
     state: TrayState,
+    /// The daemon starts at login; `None` = cannot be told (no systemd unit).
+    autostart: Option<bool>,
     /// Bumped whenever the layout changes (dbusmenu clients cache by it).
     revision: u32,
 }
@@ -61,9 +66,20 @@ type SharedState = Arc<Mutex<Shared>>;
 /// `a(iiay)`: icon images (width, height, ARGB32 bytes); always empty here.
 type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
 
-fn snapshot(shared: &SharedState) -> (TrayState, u32) {
+fn snapshot(shared: &SharedState) -> (TrayState, Option<bool>, u32) {
     let guard = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    (guard.state.clone(), guard.revision)
+    (guard.state.clone(), guard.autostart, guard.revision)
+}
+
+/// Store what systemd says now; true (and a new revision) when it changed.
+fn store_autostart(shared: &SharedState, autostart: Option<bool>) -> Option<u32> {
+    let mut guard = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.autostart == autostart {
+        return None;
+    }
+    guard.autostart = autostart;
+    guard.revision = guard.revision.wrapping_add(1);
+    Some(guard.revision)
 }
 
 // --- the menu, as plain data (unit-tested) ---------------------------------------
@@ -90,6 +106,8 @@ pub enum Click {
     ToggleEnabled,
     /// `None` = automatic (by window).
     Lock(Option<String>),
+    /// Start at login: on when off, off when on.
+    ToggleAutostart,
     Open,
     Quit,
 }
@@ -119,7 +137,7 @@ fn profile_id(index: usize) -> i32 {
     FIRST_PROFILE + index as i32
 }
 
-fn menu(state: &TrayState, language: &str) -> BTreeMap<i32, Entry> {
+fn menu(state: &TrayState, autostart: Option<bool>, language: &str) -> BTreeMap<i32, Entry> {
     let tr = |key: &str| tr_in(language, key);
     let current = if state.locked.is_empty() {
         tr("lock.auto")
@@ -127,14 +145,15 @@ fn menu(state: &TrayState, language: &str) -> BTreeMap<i32, Entry> {
         profile_label(language, &state.locked)
     };
     let mut entries = BTreeMap::new();
-    entries.insert(
-        ROOT,
-        item(
-            String::new(),
-            None,
-            vec![REMAPPING, 2, PROFILE_MENU, 4, OPEN, QUIT],
-        ),
-    );
+    let mut top = vec![REMAPPING, 2, PROFILE_MENU, 4];
+    if let Some(on) = autostart {
+        top.extend([AUTOSTART, AUTOSTART_SEPARATOR]);
+        let label = tr("autostart.label");
+        entries.insert(AUTOSTART, item(label, Some(Toggle::Check(on)), vec![]));
+        entries.insert(AUTOSTART_SEPARATOR, Entry::Separator);
+    }
+    top.extend([OPEN, QUIT]);
+    entries.insert(ROOT, item(String::new(), None, top));
     entries.insert(
         REMAPPING,
         item(
@@ -171,6 +190,7 @@ fn click(id: i32, state: &TrayState) -> Option<Click> {
     match id {
         REMAPPING => Some(Click::ToggleEnabled),
         AUTOMATIC => Some(Click::Lock(None)),
+        AUTOSTART => Some(Click::ToggleAutostart),
         OPEN => Some(Click::Open),
         QUIT => Some(Click::Quit),
         _ => {
@@ -297,6 +317,20 @@ fn open_window() {
     }
 }
 
+/// Turn starting at login on or off from the menu; the result goes to the log.
+async fn toggle_autostart(shared: &SharedState, mailbox: &Mailbox) {
+    let Some(on) = snapshot(shared).1 else {
+        return;
+    };
+    let line = match autostart::set_enabled(!on) {
+        Ok(()) if on => "tray: will not start at login".to_owned(),
+        Ok(()) => "tray: will start at login".to_owned(),
+        Err(error) => format!("tray: {error}"),
+    };
+    store_autostart(shared, autostart::is_enabled());
+    let _ = mailbox.ask(|done| Command::Log(line, done)).await;
+}
+
 async fn run(mailbox: &Mailbox, click: Click) {
     let _ = match click {
         Click::ToggleEnabled => mailbox.ask(Command::ToggleEnabled).await,
@@ -304,7 +338,13 @@ async fn run(mailbox: &Mailbox, click: Click) {
             .ask(|done| Command::SetProfileLock(name, done))
             .await
             .map(|_| ()),
-        Click::Quit => mailbox.ask(Command::Quit).await,
+        Click::Quit => {
+            // the open window would start the daemon again on seeing it gone
+            bus::close_open_window(mailbox).await;
+            mailbox.ask(Command::Quit).await
+        }
+        // needs the menu's shared state: handled by `Menu::clicked`
+        Click::ToggleAutostart => Ok(()),
         Click::Open => {
             open_window();
             Ok(())
@@ -447,6 +487,18 @@ pub struct Menu {
     mailbox: Mailbox,
 }
 
+impl Menu {
+    async fn clicked(&self, action: Click, emitter: &SignalEmitter<'_>) {
+        if action != Click::ToggleAutostart {
+            run(&self.mailbox, action).await;
+            return;
+        }
+        toggle_autostart(&self.shared, &self.mailbox).await;
+        let revision = snapshot(&self.shared).2;
+        let _ = Self::layout_updated(emitter, revision, ROOT).await;
+    }
+}
+
 // D-Bus methods and properties take `&self` and their arguments as the interface
 // declares them, whether used or not.
 #[allow(
@@ -482,8 +534,8 @@ impl Menu {
         recursion_depth: i32,
         property_names: Vec<String>,
     ) -> zbus::fdo::Result<(u32, Layout)> {
-        let (state, revision) = snapshot(&self.shared);
-        let entries = menu(&state, &language());
+        let (state, autostart, revision) = snapshot(&self.shared);
+        let entries = menu(&state, autostart, &language());
         layout(&entries, parent_id, recursion_depth, &property_names)
             .map(|tree| (revision, tree))
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no menu item {parent_id}")))
@@ -494,7 +546,8 @@ impl Menu {
         ids: Vec<i32>,
         property_names: Vec<String>,
     ) -> Vec<(i32, Properties)> {
-        let entries = menu(&snapshot(&self.shared).0, &language());
+        let (state, autostart, _) = snapshot(&self.shared);
+        let entries = menu(&state, autostart, &language());
         entries
             .iter()
             .filter(|(id, _)| ids.is_empty() || ids.contains(id))
@@ -503,7 +556,8 @@ impl Menu {
     }
 
     fn get_property(&self, id: i32, name: String) -> zbus::fdo::Result<Variant<'static>> {
-        let entries = menu(&snapshot(&self.shared).0, &language());
+        let (state, autostart, _) = snapshot(&self.shared);
+        let entries = menu(&state, autostart, &language());
         let entry = entries
             .get(&id)
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no menu item {id}")))?;
@@ -512,23 +566,34 @@ impl Menu {
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no property {name}")))
     }
 
-    async fn event(&self, id: i32, event_id: String, data: OwnedVariant, timestamp: u32) {
+    async fn event(
+        &self,
+        id: i32,
+        event_id: String,
+        data: OwnedVariant,
+        timestamp: u32,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
         let _ = (data, timestamp);
         if event_id != "clicked" {
             return;
         }
         let state = snapshot(&self.shared).0;
         if let Some(action) = click(id, &state) {
-            run(&self.mailbox, action).await;
+            self.clicked(action, &emitter).await;
         }
     }
 
-    async fn event_group(&self, events: Vec<(i32, String, OwnedVariant, u32)>) -> Vec<i32> {
+    async fn event_group(
+        &self,
+        events: Vec<(i32, String, OwnedVariant, u32)>,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> Vec<i32> {
         let state = snapshot(&self.shared).0;
         let mut unknown = Vec::new();
         for (id, event_id, _, _) in events {
             match click(id, &state) {
-                Some(action) if event_id == "clicked" => run(&self.mailbox, action).await,
+                Some(action) if event_id == "clicked" => self.clicked(action, &emitter).await,
                 Some(_) => {}
                 None => unknown.push(id),
             }
@@ -536,9 +601,20 @@ impl Menu {
         unknown
     }
 
-    fn about_to_show(&self, id: i32) -> bool {
-        let _ = id; // the menu is always current
-        false
+    /// Opening the menu: reread "start at login" (the window may have changed it).
+    async fn about_to_show(
+        &self,
+        id: i32,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> bool {
+        if id != ROOT {
+            return false;
+        }
+        let Some(revision) = store_autostart(&self.shared, autostart::is_enabled()) else {
+            return false;
+        };
+        let _ = Self::layout_updated(&emitter, revision, ROOT).await;
+        true
     }
 
     fn about_to_show_group(&self, ids: Vec<i32>) -> (Vec<i32>, Vec<i32>) {
@@ -562,9 +638,9 @@ pub struct Tray {
 
 impl Tray {
     pub fn new() -> Self {
-        Self {
-            shared: Arc::default(),
-        }
+        let shared = SharedState::default();
+        store_autostart(&shared, autostart::is_enabled());
+        Self { shared }
     }
 
     pub fn objects(&self, mailbox: &Mailbox) -> (Item, Menu) {
@@ -672,7 +748,7 @@ mod tests {
 
     #[test]
     fn menu_shows_the_switch_the_profiles_and_the_lock() {
-        let entries = menu(&state(), "en");
+        let entries = menu(&state(), None, "en");
         assert_eq!(label(&entries, REMAPPING), "Remapping");
         assert_eq!(label(&entries, PROFILE_MENU), "Profile: Diablo4");
         assert_eq!(label(&entries, AUTOMATIC), "Automatic (by window)");
@@ -684,7 +760,39 @@ mod tests {
         assert_eq!(radio(AUTOMATIC), Some(Toggle::Radio(false)));
         assert_eq!(radio(FIRST_PROFILE + 1), Some(Toggle::Radio(true)));
         assert_eq!(radio(REMAPPING), Some(Toggle::Check(true)));
-        assert_eq!(label(&menu(&state(), "pt_BR"), OPEN), "Abrir o LinMBC");
+        assert_eq!(
+            label(&menu(&state(), None, "pt_BR"), OPEN),
+            "Abrir o LinMBC"
+        );
+    }
+
+    #[test]
+    fn start_at_login_shows_only_when_systemd_can_tell() {
+        let without = menu(&state(), None, "en");
+        assert!(!without.contains_key(&AUTOSTART));
+        assert_eq!(layout(&without, ROOT, -1, &[]).unwrap().children.len(), 6);
+        let with = menu(&state(), Some(false), "pt_BR");
+        assert_eq!(label(&with, AUTOSTART), "Iniciar com o sistema");
+        assert!(matches!(
+            &with[&AUTOSTART],
+            Entry::Item {
+                toggle: Some(Toggle::Check(false)),
+                ..
+            }
+        ));
+        assert_eq!(label(&with, AUTOSTART_SEPARATOR), "---");
+        assert_eq!(layout(&with, ROOT, -1, &[]).unwrap().children.len(), 8);
+        assert_eq!(click(AUTOSTART, &state()), Some(Click::ToggleAutostart));
+    }
+
+    #[test]
+    fn a_new_autostart_answer_bumps_the_revision_once() {
+        let shared = SharedState::default();
+        let first = store_autostart(&shared, Some(true));
+        assert!(first.is_some());
+        assert_eq!(store_autostart(&shared, Some(true)), None);
+        assert_ne!(store_autostart(&shared, Some(false)), first);
+        assert_eq!(snapshot(&shared).1, Some(false));
     }
 
     #[test]
@@ -704,7 +812,7 @@ mod tests {
 
     #[test]
     fn layout_nests_children_and_honours_depth_and_property_filter() {
-        let entries = menu(&state(), "en");
+        let entries = menu(&state(), None, "en");
         let all = layout(&entries, ROOT, -1, &[]).unwrap();
         assert_eq!(all.children.len(), 6);
         assert_eq!(

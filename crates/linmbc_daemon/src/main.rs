@@ -198,6 +198,10 @@ impl Daemonized {
                 self.notify();
                 let _ = done.send(());
             }
+            Command::Log(line, done) => {
+                self.log(&line);
+                let _ = done.send(());
+            }
             Command::Quit(done) => {
                 self.log("quit requested over D-Bus");
                 let _ = done.send(());

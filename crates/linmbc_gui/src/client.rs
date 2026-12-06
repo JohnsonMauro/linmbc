@@ -8,12 +8,13 @@ use std::sync::mpsc;
 
 use futures_channel::mpsc as async_mpsc;
 use futures_util::stream::{BoxStream, StreamExt, select_all};
+use linmbc_core::autostart;
 use serde::Deserialize;
 use zbus::Connection;
 use zbus::proxy::CacheProperties;
 
 pub const BUS_NAME: &str = "io.github.johnsonmauro.LinMBC";
-pub const SYSTEMD_UNIT: &str = "linmbc.service";
+pub const SYSTEMD_UNIT: &str = linmbc_core::autostart::UNIT;
 
 #[zbus::proxy(
     interface = "io.github.johnsonmauro.LinMBC.Daemon",
@@ -84,6 +85,9 @@ pub enum Request {
     SetProfileLock(String),
     ReloadProfiles,
     StartDaemon,
+    /// Whether the daemon starts at login (answered with `Event::Autostart`).
+    ReadAutostart,
+    SetAutostart(bool),
 }
 
 /// What the window hears back.
@@ -98,6 +102,8 @@ pub enum Event {
     },
     /// The daemon's bus name has an owner (true) or lost it.
     Available(bool),
+    /// The daemon starts at login; `None`: cannot be told (no systemd unit).
+    Autostart(Option<bool>),
     Error(String),
 }
 
@@ -255,6 +261,17 @@ async fn handle(daemon: &DaemonProxy<'_>, request: Request, send: &impl Fn(Event
             if !start_daemon() {
                 send(Event::Error("could not start linmbc-daemon".into()));
             }
+            Ok(())
+        }
+        Request::ReadAutostart => {
+            send(Event::Autostart(autostart::is_enabled()));
+            Ok(())
+        }
+        Request::SetAutostart(enabled) => {
+            if let Err(error) = autostart::set_enabled(enabled) {
+                send(Event::Error(error));
+            }
+            send(Event::Autostart(autostart::is_enabled()));
             Ok(())
         }
     };

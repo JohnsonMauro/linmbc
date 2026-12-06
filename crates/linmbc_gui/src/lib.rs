@@ -5,6 +5,7 @@ pub mod capture;
 pub mod client;
 pub mod games;
 pub mod i18n;
+pub mod instance;
 pub mod keynames;
 pub mod settings;
 pub mod store;

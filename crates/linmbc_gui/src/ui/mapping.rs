@@ -283,7 +283,7 @@ impl MappingForm {
 
 #[cfg(test)]
 mod tests {
-    use linmbc_core::keys::code::{BTN_SIDE, KEY_1, KEY_2, KEY_LEFTCTRL};
+    use linmbc_core::keys::code::{BTN_SIDE, KEY_1, KEY_2, KEY_E, KEY_LEFTCTRL, KEY_Q, KEY_R};
 
     use super::*;
 
@@ -363,6 +363,23 @@ mod tests {
         let action = form.result().unwrap();
         assert_eq!(action.steps.as_slice(), steps);
         assert_eq!(MappingForm::new(BTN_SIDE, Some(&action)).keys, "1, Ctrl+2");
+    }
+
+    #[test]
+    fn typed_letters_play_one_after_another_and_plus_keeps_them_together() {
+        let mut form = MappingForm::new(BTN_SIDE, None);
+        form.keys = "erq".into();
+        form.fixed_ms = 80;
+        assert_eq!(form.keys_error(), None);
+        let action = form.result().unwrap();
+        assert_eq!(action.steps.as_slice(), [[KEY_E], [KEY_R], [KEY_Q]]);
+        assert_eq!((action.play, action.delay), (Play::Once, Delay::fixed(80)));
+        assert_eq!(MappingForm::new(BTN_SIDE, Some(&action)).keys, "erq");
+        // a profile with the three pressed together still shows (and saves) that way
+        let together = Action::hold(vec![KEY_E, KEY_R, KEY_Q]);
+        let form = MappingForm::new(BTN_SIDE, Some(&together));
+        assert_eq!(form.keys, "E+R+Q");
+        assert_eq!(form.result(), Some(together));
     }
 
     #[test]

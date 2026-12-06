@@ -19,9 +19,9 @@ reference them from tracked code.
 | Language | Rust (decided with the user 2026-12-01, branch `rust-port`). 0.1.0a1–a3 were Python (PySide6 + `python-evdev`); the Rust port kept their D-Bus API, TOML files, key names, log and KWin script, so existing profiles keep working. The Python code was removed once the egui window replaced it |
 | GUI | egui/eframe (user, 2026-12-01). Drawn with glow (OpenGL), not eframe's default wgpu, and the release profile is LTO + one codegen unit + `panic = "abort"` (2026-12-03: stripped window 25.5 → 13.8 MB, daemon 4.4 → 3.0 MB; figures in the workspace `Cargo.toml`) |
 | Profile switching | automatic by focused window: the daemon loads [`kwin/focus.js`](crates/linmbc_daemon/kwin/focus.js) at runtime through `org.kde.KWin /Scripting` (no package install); it calls `SetActiveWindow(class, name, title)`, again when the focused window's title changes. Profile `match` entries are compared to class, name and whole title, any case; a title match wins over a class match (2026-10-08: Lutris/umu games without a umu id all get class `steam_app_default`, Battle.net launcher included); `title:<text>` compares the title only; else the `Default` profile. "Add profile" lists the windows focused since the daemon started (in memory, never logged) and fills the match: the title for `steam_app_default`, else the class |
-| Manual switch, tray (user, 2026-12-01) | the **daemon** publishes the tray icon (StatusNotifierItem over D-Bus, no GTK), so it is there whenever the daemon runs. Menu: on/off, profile "Automatic" or locked to one profile (also the profile switch for desktops without KWin), open the window, quit. Global shortcuts through KDE's kglobalaccel (user-editable in System Settings): on/off and next profile |
+| Manual switch, tray (user, 2026-12-01) | the **daemon** publishes the tray icon (StatusNotifierItem over D-Bus, no GTK), so it is there whenever the daemon runs. Menu: on/off, profile "Automatic" or locked to one profile (also the profile switch for desktops without KWin), start at login, open the window, quit. Global shortcuts through KDE's kglobalaccel (user-editable in System Settings): on/off and next profile |
 | Actions | per button: keys + mode `hold` / `once` / `toggle` (loop until clicked again) / `repeat` N, delay fixed or random `[min, max]` ms (decided with the user 2026-10-07) |
-| Sequences (user, 2026-12-01) | "," in the keys field = next step ("1, 2, 3"; each step may be a combo, "ctrl+1, er"). The action's delay is the gap between steps. Hold/once play the sequence once per click, toggle loops it, repeat N plays it N times. Shift layers: postponed by the user |
+| Sequences (user, 2026-12-01; typed form 2026-12-06) | keys typed without "+" are one after another ("erf" = E, then R, then F; user 2026-12-06: "+" and "," were impractical), "+" joins keys pressed together, "," separates steps of either kind ("erf, Ctrl+2"). The action's delay is the gap between steps. Hold/once play the sequence once per click, toggle loops it, repeat N plays it N times. Shift layers: postponed by the user |
 | Process model | daemon (systemd user service) separate from the GUI, so mappings survive the GUI closing |
 | Profiles | TOML, one file per application, in `~/.config/linmbc/profiles/`. Read with the `toml` crate, written by a small own serializer (`tomlw`) in the layout the Python app wrote |
 | GUI ↔ daemon | D-Bus session bus (also what the KWin script calls). zbus 6 (async only; the daemon's connection runs on zbus's helper thread, method calls reach the `poll(2)` main loop as commands and are answered through oneshots; signals go out with `zbus::block_on`). The GUI is a client on its own thread. API in [`bus.rs`](crates/linmbc_daemon/src/bus.rs) |
@@ -34,7 +34,7 @@ reference them from tracked code.
 | Buttons sent as keyboard keys (Razer Naga keypad, firmware-programmed buttons) | opt-in per device only — see Security rules |
 | License | MIT (user, 2026-10-07), declared in the workspace `Cargo.toml`. The package also ships the flag-icons licence and the licences of egui's built-in fonts (`packaging/licenses/egui-fonts/`) |
 | Distribution | Target: desktop distros with a graphical session. Only Arch/CachyOS is packaged and tested (`packaging/arch/PKGBUILD`, builds the committed HEAD of the checkout). Other distros stay pending until tested in a real environment |
-| Daemon start | systemd user unit `linmbc.service` (`Type=dbus`, `WantedBy=graphical-session.target`). The GUI runs `systemctl --user --no-block start linmbc.service` and falls back to spawning the `linmbc-daemon` next to its own binary (a checkout's `target/`) |
+| Daemon start | systemd user unit `linmbc.service` (`Type=dbus`, `WantedBy=graphical-session.target`). "Start at login" in the window's top bar and the tray menu (user, 2026-12-06) runs `systemctl --user enable/disable` (no `--now`: it only decides the next login; `linmbc_core::autostart`); hidden when `is-enabled` is neither enabled nor disabled (no unit in a checkout). The GUI runs `systemctl --user --no-block start linmbc.service` and falls back to spawning the `linmbc-daemon` next to its own binary (a checkout's `target/`) |
 | Why not xremap | it covers the engine, but switching layouts per game means editing YAML and restarting; the point here is a GUI + quick profile switching |
 
 ## Security rules
@@ -119,9 +119,9 @@ Workspace in `crates/` (virtual manifest):
 
 | Crate / module | Role |
 |---|---|
-| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions` (sequences, timed modes), `profile`, `config` (+ profile lock), `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device, the virtual mouse's declared buttons/axes), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes), `i18n` (`locales/` compiled in; window and tray), `settings` (gui.toml) |
+| `linmbc_core` | everything without device or bus I/O: `keys` (+ generated `keys_table`), `remap`, `actions` (sequences, timed modes), `profile`, `config` (+ profile lock), `tomlw`, `devices` (sysfs), `translator` (frames, SYN per device, the virtual mouse's declared buttons/axes), `service` (policy behind the `Devices`/`Grab`/`Events` traits, tested with fakes), `i18n` (`locales/` compiled in; window and tray), `settings` (gui.toml), `autostart` (`systemctl --user` enable state; window and tray), `window` (the window's bus name, which the daemon calls on quit) |
 | `linmbc_daemon` | `evdev_io` (grab, uinput sink), `bus` (zbus interface, signals, KWin script, `Mailbox` to the main loop), `tray` (StatusNotifierItem + dbusmenu on zbus 6), `shortcuts` (kglobalaccel), `logger` (rotating file + stderr + `Log`), `main` (`poll(2)` loop); `kwin/focus.js` compiled in |
-| `linmbc_gui` | egui/eframe 0.37 window, bin `linmbc`: `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, lock, rows — tested without a window), `ui/profiles` (the list; pointer tests on a headless `egui::Context`), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus `keynames`, `i18n` (re-exports core, `flags/` compiled in), `store`, `games` (Steam + Lutris), `capture`; `icons/linmbc.svg` is the app icon |
+| `linmbc_gui` | egui/eframe 0.37 window, bin `linmbc`: `client` (zbus thread → channel → repaint), `ui/model` (on/off with the wait, status, lock, rows — tested without a window), `ui/profiles` (the list; pointer tests on a headless `egui::Context`), `ui/mapping` + `ui/game` dialogs (form state tested), `ui/icons`, plus `keynames`, `i18n` (re-exports core, `flags/` compiled in), `store`, `games` (Steam + Lutris), `capture`, `instance` (one window; tested on its own `dbus-daemon`, never the session bus) + `kwin/raise.js`; `icons/linmbc.svg` is the app icon |
 | `xtask` | development tasks (`cargo xtask`, alias in `.cargo/config.toml`): `gen-keys`; `screenshots` (egui_kittest on wgpu, detached client, throwaway profiles, system fonts for CJK; fails if the button table is cut). Not packaged |
 
 - Key names are python-evdev's, aliases included, so profiles written by the
@@ -168,10 +168,26 @@ Workspace in `crates/` (virtual manifest):
   egui needs `dialog.ok`/`dialog.cancel` (in all ten catalogs).
 
 GUI behaviour (decided with the user, 2026-10-07 to 2026-12-01):
-- Keys field: "+" joins keys pressed together; a part that is not a key name is
-  split into its characters pressed together ("er" = E+R, as in X-Mouse Button
-  Control). A key name wins over its letters ("end" = End; "E+N+D" for letters).
+- Keys field (changed 2026-12-06, user: "the user just types erf and it is used
+  in that sequence"): text without "+" is keys one after another ("erf" = E, R,
+  F; each word a key name or its characters, "space e" = Space, E); "+" joins
+  keys pressed together ("E+R", "Ctrl+er" = Ctrl+E+R); "," separates steps. A
+  key name wins over its letters ("end" = End; "e, n, d" for letters). The field
+  shows a run of letters/digits back as typed ("erf"), unless that would read
+  differently ("E, N, D"). Profiles saved as E+R+F keep showing "E+R+F".
   The "?" next to the field explains this.
+- One window at a time (user, 2026-12-06: each tray click opened another): the
+  window owns `io.github.johnsonmauro.LinMBC.Window` on the session bus; a second
+  launch calls its `Raise` and exits (`instance.rs`). winit 0.30's `focus_window`
+  is a no-op on Wayland, so on KDE the first window loads a one-shot KWin script
+  (`kwin/raise.js`, plugin `linmbc-raise`) that activates the `linmbc` window
+  (not yet seen working on the live desktop, 2026-12-06).
+- The tray's "Quit" (and the daemon's `Quit` method) closes the window too
+  (user, 2026-12-06: "Quit does nothing" with the window open). The window
+  restarts a daemon that vanishes, so the daemon first calls the window's `Quit`
+  (`bus::close_window`, 2 s timeout) and stops only after the reply; the window
+  sets its flag before replying, so the restart can never win (the window's name
+  and its daemon client are separate connections: no ordering between them).
 - One row per button of the detected mouse (no "add button"). `BTN_LEFT` can be
   configured only in game profiles, never in `Default` (outside games the
   desktop would lose its click).

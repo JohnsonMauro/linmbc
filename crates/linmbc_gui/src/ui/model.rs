@@ -55,6 +55,10 @@ pub fn display_name(name: &str) -> String {
 }
 
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts (daemon seen, state seen, Default sent, quitting), not one state"
+)]
 pub struct Model {
     pub state: DaemonState,
     pub have_state: bool,
@@ -65,6 +69,12 @@ pub struct Model {
     pub log: VecDeque<String>,
     pub default_sent: bool,
     pub selected: String,
+    /// The daemon starts at login; `None` until known, or when it cannot be
+    /// changed (no systemd unit): the window then hides the switch.
+    pub autostart: Option<bool>,
+    /// The tray's "Quit" asked the window to close: the daemon going away is
+    /// wanted then, so it is not started again.
+    pub quitting: bool,
     /// Requests the window wants sent.
     pub outbox: Vec<Request>,
 }
@@ -79,6 +89,8 @@ impl Default for Model {
             log: VecDeque::new(),
             default_sent: false,
             selected: DEFAULT_PROFILE.to_owned(),
+            autostart: None,
+            quitting: false,
             outbox: Vec::new(),
         }
     }
@@ -115,16 +127,25 @@ impl Model {
             Event::Button { .. } => {}
             Event::Available(up) => {
                 self.available = up;
-                if !up {
+                if !up && !self.quitting {
                     self.outbox.push(Request::StartDaemon);
                 }
             }
+            Event::Autostart(enabled) => self.autostart = enabled,
             Event::Error(message) => {
                 self.push_log(tr_with("error.dbus", &[("message", &message)]));
                 self.pending = None;
             }
         }
         false
+    }
+
+    /// The window is closing because the daemon is stopping on request: never
+    /// start it again, not even a start already queued.
+    pub fn quit(&mut self) {
+        self.quitting = true;
+        self.outbox
+            .retain(|request| *request != Request::StartDaemon);
     }
 
     /// Make the daemon use our Default profile outside games; ask once per session.
@@ -148,6 +169,18 @@ impl Model {
         let asked = !self.state.enabled;
         self.pending = Some((asked, now));
         self.outbox.push(Request::SetEnabled(asked));
+    }
+
+    /// Read again whether the daemon starts at login (the tray may have changed it).
+    pub fn refresh_autostart(&mut self) {
+        self.outbox.push(Request::ReadAutostart);
+    }
+
+    /// Ask for the daemon to start at login or not; the switch follows the answer.
+    pub fn set_autostart(&mut self, enabled: bool) {
+        if self.autostart.is_some() {
+            self.outbox.push(Request::SetAutostart(enabled));
+        }
     }
 
     /// Release the button when the daemon never answered.
@@ -314,6 +347,27 @@ mod tests {
     }
 
     #[test]
+    fn autostart_follows_the_answer_and_is_only_set_when_known() {
+        let (_dir, store) = store();
+        let mut model = up();
+        model.set_autostart(false);
+        assert!(
+            model.outbox.is_empty(),
+            "nothing to change before it is known"
+        );
+        model.refresh_autostart();
+        assert_eq!(std::mem::take(&mut model.outbox), [Request::ReadAutostart]);
+        model.apply(Event::Autostart(Some(true)), &store);
+        assert_eq!(model.autostart, Some(true));
+        model.set_autostart(false);
+        assert_eq!(model.outbox, [Request::SetAutostart(false)]);
+        // the switch shows the answer, not the click
+        assert_eq!(model.autostart, Some(true));
+        model.apply(Event::Autostart(None), &store);
+        assert_eq!(model.autostart, None);
+    }
+
+    #[test]
     fn only_the_first_state_asks_for_the_log_tail() {
         let (_dir, store) = store();
         let mut model = up();
@@ -420,6 +474,18 @@ mod tests {
             vec!["Starting the background service…".to_owned()]
         );
         assert!(!model.toggle_enabled());
+    }
+
+    #[test]
+    fn a_daemon_stopped_by_quit_is_not_started_again() {
+        let (_dir, store) = store();
+        let mut model = Model::default();
+        // the daemon went away before the window saw the quit: drop that start
+        model.apply(Event::Available(false), &store);
+        model.quit();
+        assert!(model.outbox.is_empty(), "{:?}", model.outbox);
+        model.apply(Event::Available(false), &store);
+        assert!(model.outbox.is_empty(), "{:?}", model.outbox);
     }
 
     #[test]

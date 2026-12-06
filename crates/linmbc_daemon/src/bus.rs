@@ -10,10 +10,13 @@ use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use futures_channel::oneshot;
 use linmbc_core::config::profile_name;
+use linmbc_core::window;
 use zbus::Connection;
+use zbus::connection::Builder;
 use zbus::object_server::SignalEmitter;
 
 pub const BUS_NAME: &str = "io.github.johnsonmauro.LinMBC";
@@ -33,6 +36,8 @@ const KWIN_INTERFACE: &str = "org.kde.kwin.Scripting";
 pub const KWIN_PLUGIN: &str = "linmbc-focus";
 /// Reports the focused window by calling `SetActiveWindow`.
 pub const KWIN_SCRIPT: &str = include_str!("../kwin/focus.js");
+/// How long quitting waits for the open window to take the request.
+const WINDOW_QUIT_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// A method call for the main loop, with where to send the answer.
 #[derive(Debug)]
@@ -52,6 +57,8 @@ pub enum Command {
         done: oneshot::Sender<()>,
     },
     ReloadProfiles(oneshot::Sender<()>),
+    /// A line for the daemon's log (from the tray, which has no logger of its own).
+    Log(String, oneshot::Sender<()>),
     Quit(oneshot::Sender<()>),
 }
 
@@ -166,7 +173,10 @@ impl Daemon {
         self.ask(Command::ReloadProfiles).await
     }
 
+    /// Stop the daemon, and close the open window first: it would start the
+    /// daemon again on seeing it gone.
     async fn quit(&self) -> Result<(), DaemonError> {
+        close_open_window(&self.mailbox).await;
         self.ask(Command::Quit).await
     }
 
@@ -222,6 +232,42 @@ impl Signals {
     pub fn button(&self, device_key: &str, button: &str, value: i32) {
         self.emit(|e| async move { Daemon::button(&e, device_key, button, value).await });
     }
+}
+
+/// Ask the open window (`linmbc_gui::instance`) to close and to leave the daemon
+/// stopped; `Ok(false)` when no window is open. Returns once the window took
+/// the request, so the daemon can stop right after. `bus` builds the session
+/// connection (a private bus in tests).
+pub async fn close_window(bus: Builder<'static>) -> zbus::Result<bool> {
+    let connection = bus.method_timeout(WINDOW_QUIT_TIMEOUT).build().await?;
+    let answer = connection
+        .call_method(
+            Some(window::NAME),
+            window::PATH,
+            Some(window::INTERFACE),
+            "Quit",
+            &(),
+        )
+        .await;
+    match answer {
+        Ok(_) => Ok(true),
+        // nobody owns the name (zbus turns the bus's error into an fdo one)
+        Err(zbus::Error::FDO(error)) if matches!(*error, zbus::fdo::Error::ServiceUnknown(_)) => {
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// `close_window` on the session bus before quitting; a failure is logged and
+/// the daemon stops anyway.
+pub async fn close_open_window(mailbox: &Mailbox) {
+    let line = match close_window(Builder::session()).await {
+        Ok(true) => "quit: the open window was asked to close".to_owned(),
+        Ok(false) => return,
+        Err(error) => format!("quit: cannot ask the open window to close: {error}"),
+    };
+    let _ = mailbox.ask(|done| Command::Log(line, done)).await;
 }
 
 /// Load the focus reporter into `KWin`; `Err` (to log) when it could not.
@@ -293,6 +339,82 @@ mod tests {
     #[test]
     fn interface_name_matches_the_python_daemon() {
         assert_eq!(Daemon::name().as_str(), INTERFACE);
+    }
+
+    /// A bus of our own: never the user's session bus, where the test would
+    /// close the real window.
+    struct PrivateBus {
+        daemon: std::process::Child,
+        address: String,
+        _dir: tempfile::TempDir,
+    }
+
+    impl PrivateBus {
+        fn start() -> Option<Self> {
+            use std::io::{BufRead, BufReader};
+            let dir = tempfile::tempdir().ok()?;
+            let socket = dir.path().join("bus");
+            let mut daemon = std::process::Command::new("dbus-daemon")
+                .args(["--session", "--nofork", "--print-address=1"])
+                .arg(format!("--address=unix:path={}", socket.display()))
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .ok()?;
+            let mut line = String::new();
+            BufReader::new(daemon.stdout.as_mut()?)
+                .read_line(&mut line)
+                .ok()?;
+            Some(Self {
+                daemon,
+                address: line.trim().to_owned(),
+                _dir: dir,
+            })
+        }
+
+        fn builder(&self) -> Builder<'static> {
+            Builder::address(self.address.as_str())
+        }
+    }
+
+    impl Drop for PrivateBus {
+        fn drop(&mut self) {
+            let _ = self.daemon.kill();
+            let _ = self.daemon.wait();
+        }
+    }
+
+    /// Stands in for the window's object (`linmbc_gui::instance`).
+    struct FakeWindow(Arc<std::sync::atomic::AtomicBool>);
+
+    #[zbus::interface(name = "io.github.johnsonmauro.LinMBC.Window")]
+    impl FakeWindow {
+        fn quit(&self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn quitting_closes_the_open_window_first() {
+        let Some(bus) = PrivateBus::start() else {
+            eprintln!("dbus-daemon not available: skipped");
+            return;
+        };
+        assert_eq!(FakeWindow::name().as_str(), window::INTERFACE);
+        assert!(
+            !zbus::block_on(close_window(bus.builder())).unwrap(),
+            "no window open"
+        );
+
+        let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let _window = zbus::block_on(
+            bus.builder()
+                .name(window::NAME)
+                .serve_at(window::PATH, FakeWindow(Arc::clone(&asked)))
+                .build(),
+        )
+        .unwrap();
+        assert!(zbus::block_on(close_window(bus.builder())).unwrap());
+        assert!(asked.load(std::sync::atomic::Ordering::SeqCst));
     }
 
     #[test]
