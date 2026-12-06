@@ -193,6 +193,10 @@ impl Grab for GrabbedMouse {
         self.translator.next_deadline()
     }
 
+    fn is_looping(&self) -> bool {
+        self.translator.is_looping()
+    }
+
     fn set_actions(&mut self, actions: HashMap<Code, Action>) -> Result<(), GrabError> {
         let out = self.translator.set_actions(actions);
         self.write(&out)

@@ -90,6 +90,7 @@
   "lock.tooltip": "无论哪个窗口获得焦点都使用同一个配置。托盘菜单中也可选择。",
   "status.locked": "已锁定配置：{profile}",
   "tray.remapping": "重映射",
+  "tray.looping": "宏正在运行",
   "tray.open": "打开 LinMBC",
   "tray.quit": "退出（鼠标恢复正常）",
   "shortcut.toggle": "开启或关闭重映射",

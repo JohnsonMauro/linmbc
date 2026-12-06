@@ -134,6 +134,12 @@ impl ActionRunner {
         self.jobs.values().map(|j| j.next_at).min_by(f64::total_cmp)
     }
 
+    /// A toggle loop or a repeat is playing, until it is clicked off or done: the
+    /// tray shows it. Hold and once plays are left out: they end on their own.
+    pub fn is_looping(&self) -> bool {
+        self.jobs.values().any(|job| !job.action.plays_once())
+    }
+
     pub fn release_all(&mut self) -> Output {
         let mut out = self.stop_all_jobs();
         out.extend(self.hold.release_all());
@@ -300,6 +306,44 @@ mod tests {
         );
         assert_eq!(r.key(BTN_SIDE, 1, 1.01), vec![(KEY_1, 0)]); // key is down at this moment
         assert_eq!(r.next_deadline(), None);
+    }
+
+    #[test]
+    fn looping_lasts_while_a_toggle_or_repeat_plays() {
+        let mut r = runner(vec![
+            (
+                BTN_SIDE,
+                timed(&[KEY_1], Mode::Toggle, 1, Delay::fixed(100)),
+            ),
+            (
+                BTN_EXTRA,
+                timed(&[KEY_2], Mode::Repeat, 2, Delay::fixed(100)),
+            ),
+            (
+                BTN_MIDDLE,
+                timed(&[KEY_2], Mode::Once, 1, Delay::fixed(100)),
+            ),
+        ]);
+        r.key(BTN_MIDDLE, 1, 0.0);
+        assert!(!r.is_looping(), "a single tap is not a loop");
+        drain(&mut r, 1.0);
+
+        r.key(BTN_SIDE, 1, 1.0);
+        assert!(r.is_looping());
+        drain(&mut r, 1.5);
+        r.key(BTN_SIDE, 0, 1.5);
+        assert!(r.is_looping(), "a toggle plays until clicked again");
+        r.key(BTN_SIDE, 1, 1.6);
+        assert!(!r.is_looping());
+
+        r.key(BTN_EXTRA, 1, 2.0);
+        assert!(r.is_looping());
+        drain(&mut r, 10.0);
+        assert!(!r.is_looping(), "a repeat stops on its own");
+
+        r.key(BTN_SIDE, 1, 11.0);
+        r.set_actions(HashMap::new());
+        assert!(!r.is_looping(), "a profile change stops the loop");
     }
 
     #[test]

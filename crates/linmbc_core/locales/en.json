@@ -90,6 +90,7 @@
   "lock.tooltip": "Use one profile whatever window has the focus. Also in the tray menu.",
   "status.locked": "Profile locked: {profile}",
   "tray.remapping": "Remapping",
+  "tray.looping": "Macro running",
   "tray.open": "Open LinMBC",
   "tray.quit": "Quit (the mouse goes back to normal)",
   "shortcut.toggle": "Turn remapping on or off",

@@ -135,6 +135,10 @@ impl FrameTranslator {
         self.runner.next_deadline()
     }
 
+    pub fn is_looping(&self) -> bool {
+        self.runner.is_looping()
+    }
+
     /// Swap the profile; keys of loops that stop are released in this frame.
     pub fn set_actions(&mut self, actions: HashMap<Code, Action>) -> Vec<OutEvent> {
         let released = self.runner.set_actions(actions);

@@ -90,6 +90,7 @@
   "lock.tooltip": "Utiliser un profil quelle que soit la fenêtre active. Aussi dans le menu de la zone de notification.",
   "status.locked": "Profil verrouillé : {profile}",
   "tray.remapping": "Réaffectation",
+  "tray.looping": "Macro en cours",
   "tray.open": "Ouvrir LinMBC",
   "tray.quit": "Quitter (la souris redevient normale)",
   "shortcut.toggle": "Activer ou désactiver la réaffectation",

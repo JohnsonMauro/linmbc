@@ -245,6 +245,9 @@ daemon runs. `tray-icon`/`ksni` were not used: both sit on zbus 5.
 
 - `org.kde.StatusNotifierItem` at `/StatusNotifierItem` (`Item`): `IconName`
   `linmbc`, `OverlayIconName` `media-playback-pause` while remapping is off,
+  else `OverlayIconPixmap` with a drawn green dot (`dot()`, ARGB32 in network byte
+  order, 16/24/32 px) while a toggle loop or a repeat plays
+  (`Service::is_looping`; `main.rs` updates the tray when it flips),
   `ToolTip` `(sa(iiay)ss)`, `ItemIsMenu` false so a left click calls `Activate`
   (opens the window); `SecondaryActivate` (middle click) toggles remapping. Signals
   `NewToolTip`, `NewOverlayIcon`.

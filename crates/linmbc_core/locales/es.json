@@ -90,6 +90,7 @@
   "lock.tooltip": "Usar un perfil sea cual sea la ventana enfocada. También en el menú de la bandeja.",
   "status.locked": "Perfil fijado: {profile}",
   "tray.remapping": "Reasignación",
+  "tray.looping": "Macro en ejecución",
   "tray.open": "Abrir LinMBC",
   "tray.quit": "Salir (el ratón vuelve a la normalidad)",
   "shortcut.toggle": "Activar o desactivar la reasignación",

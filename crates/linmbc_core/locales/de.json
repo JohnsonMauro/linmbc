@@ -90,6 +90,7 @@
   "lock.tooltip": "Ein Profil verwenden, egal welches Fenster den Fokus hat. Auch im Menü des Systemabschnitts.",
   "status.locked": "Profil festgelegt: {profile}",
   "tray.remapping": "Neubelegung",
+  "tray.looping": "Makro läuft",
   "tray.open": "LinMBC öffnen",
   "tray.quit": "Beenden (die Maus verhält sich wieder normal)",
   "shortcut.toggle": "Neubelegung ein- oder ausschalten",

@@ -84,6 +84,8 @@ struct Daemonized {
     signals: Signals,
     log_path: String,
     tray: Tray,
+    /// What the tray last showed for a playing loop (its dot).
+    looping: bool,
     connection: zbus::Connection,
 }
 
@@ -101,14 +103,20 @@ impl Daemonized {
     }
 
     fn notify(&mut self) {
-        if self.service.take_changed() {
+        let changed = self.service.take_changed();
+        if changed {
             self.signals.state_changed(&self.state_json());
+        }
+        let looping = self.service.is_looping();
+        if changed || looping != self.looping {
+            self.looping = looping;
             let state = self.service.state();
             let shown = TrayState {
                 enabled: state.enabled,
                 profiles: state.profiles.into_iter().map(|p| p.name).collect(),
                 locked: state.locked_profile,
                 active: state.active_profile,
+                looping,
             };
             self.tray.update(&self.connection, shown);
         }
@@ -379,6 +387,7 @@ fn main() -> ExitCode {
         signals,
         log_path,
         tray,
+        looping: false,
         connection: connection.clone(),
     };
 

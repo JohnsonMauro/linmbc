@@ -82,6 +82,10 @@ impl Grab for FakeGrab {
         self.state.borrow().deadline
     }
 
+    fn is_looping(&self) -> bool {
+        self.state.borrow().runner.is_looping()
+    }
+
     fn set_actions(&mut self, actions: HashMap<Code, Action>) -> Result<(), GrabError> {
         let mut state = self.state.borrow_mut();
         let released = state.runner.set_actions(actions);
@@ -668,6 +672,25 @@ fn tick_and_deadline_cover_every_grab() {
     assert_eq!(h.service.next_deadline(), Some(2.0));
     h.service.tick();
     assert!(grabs.iter().all(|g| g.borrow().ticks == 1));
+}
+
+#[test]
+fn looping_on_any_mouse_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(&dir, vec![wl(), kc()]);
+    h.service.set_enabled(true);
+    assert!(!h.service.is_looping());
+    let grabs = h.open_grabs();
+    let toggle = Action::timed(vec![KEY_1], Play::new(Mode::Toggle, 1), Delay::fixed(100));
+    let mut second = grabs[1].borrow_mut();
+    second
+        .runner
+        .set_actions(HashMap::from([(BTN_SIDE, toggle)]));
+    second.runner.key(BTN_SIDE, 1, 0.0);
+    drop(second);
+    assert!(h.service.is_looping());
+    grabs[1].borrow_mut().runner.key(BTN_SIDE, 1, 0.5);
+    assert!(!h.service.is_looping());
 }
 
 #[test]

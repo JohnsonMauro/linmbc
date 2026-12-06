@@ -90,6 +90,7 @@
   "lock.tooltip": "Używaj jednego profilu niezależnie od aktywnego okna. Także w menu w zasobniku.",
   "status.locked": "Profil zablokowany: {profile}",
   "tray.remapping": "Przemapowanie",
+  "tray.looping": "Makro działa",
   "tray.open": "Otwórz LinMBC",
   "tray.quit": "Zakończ (mysz wraca do normalnego działania)",
   "shortcut.toggle": "Włącz lub wyłącz przemapowanie",

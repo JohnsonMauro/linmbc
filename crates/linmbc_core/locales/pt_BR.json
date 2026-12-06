@@ -90,6 +90,7 @@
   "lock.tooltip": "Usar um perfil qualquer que seja a janela em foco. Também no menu da bandeja.",
   "status.locked": "Perfil travado: {profile}",
   "tray.remapping": "Remapeamento",
+  "tray.looping": "Macro em execução",
   "tray.open": "Abrir o LinMBC",
   "tray.quit": "Sair (o mouse volta ao normal)",
   "shortcut.toggle": "Ligar ou desligar o remapeamento",

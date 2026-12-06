@@ -30,6 +30,12 @@ const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const ICON: &str = "linmbc";
 /// Breeze badge drawn over the icon while remapping is off.
 const OFF_OVERLAY: &str = "media-playback-pause";
+/// The dot drawn over the icon while a toggle loop or a repeat plays: Breeze's
+/// positive green, ringed dark so it stands out on light and dark panels.
+const DOT_FILL: [u8; 3] = [0x27, 0xae, 0x60];
+const DOT_RING: [u8; 3] = [0x10, 0x3d, 0x22];
+/// Square sizes offered to the host, which scales the badge to a corner.
+const DOT_SIZES: [i32; 3] = [16, 24, 32];
 /// The profile used outside games (named like this by the window).
 const DEFAULT_PROFILE: &str = "Default";
 
@@ -51,6 +57,8 @@ pub struct TrayState {
     /// "" = automatic.
     pub locked: String,
     pub active: String,
+    /// A toggle loop or a repeat is playing: the icon gets a dot.
+    pub looping: bool,
 }
 
 #[derive(Debug, Default)]
@@ -63,8 +71,52 @@ struct Shared {
 }
 
 type SharedState = Arc<Mutex<Shared>>;
-/// `a(iiay)`: icon images (width, height, ARGB32 bytes); always empty here.
+/// `a(iiay)`: icon images (width, height, ARGB32 bytes in network order).
 type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
+
+/// A filled circle with a ring, anti-aliased by 4x4 supersampling.
+fn dot(size: i32) -> (i32, i32, Vec<u8>) {
+    const SAMPLES: i32 = 4;
+    let extent = f64::from(size);
+    let center = extent / 2.0;
+    let outer = center - 0.5;
+    let inner = outer - (extent / 8.0).max(1.0);
+    let mut bytes = Vec::with_capacity(usize::try_from(size * size * 4).unwrap_or(0));
+    for y in 0..size {
+        for x in 0..size {
+            let (mut ring, mut fill) = (0, 0);
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let px = f64::from(x) + (f64::from(sx) + 0.5) / f64::from(SAMPLES);
+                    let py = f64::from(y) + (f64::from(sy) + 0.5) / f64::from(SAMPLES);
+                    let distance = (px - center).hypot(py - center);
+                    if distance <= inner {
+                        fill += 1;
+                    } else if distance <= outer {
+                        ring += 1;
+                    }
+                }
+            }
+            let covered = ring + fill;
+            let colour = if fill >= ring { DOT_FILL } else { DOT_RING };
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let alpha = (covered * 255 / (SAMPLES * SAMPLES)) as u8;
+            bytes.extend_from_slice(&[alpha, colour[0], colour[1], colour[2]]);
+        }
+    }
+    (size, size, bytes)
+}
+
+/// What the icon carries: the pause badge while off, the dot while a loop plays.
+fn overlay(state: &TrayState) -> (&'static str, Pixmaps) {
+    if !state.enabled {
+        (OFF_OVERLAY, Vec::new())
+    } else if state.looping {
+        ("", DOT_SIZES.iter().map(|size| dot(*size)).collect())
+    } else {
+        ("", Vec::new())
+    }
+}
 
 fn snapshot(shared: &SharedState) -> (TrayState, Option<bool>, u32) {
     let guard = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -216,7 +268,12 @@ fn tooltip(state: &TrayState, language: &str) -> String {
     } else {
         profile_label(language, &state.active)
     };
-    format!("{on_off}\n{}: {profile}", tr("lock.label"))
+    let text = format!("{on_off}\n{}: {profile}", tr("lock.label"));
+    if state.looping {
+        format!("{text}\n{}", tr("tray.looping"))
+    } else {
+        text
+    }
 }
 
 // --- dbusmenu wire format -------------------------------------------------------
@@ -404,16 +461,12 @@ impl Item {
 
     #[zbus(property)]
     fn overlay_icon_name(&self) -> &str {
-        if snapshot(&self.shared).0.enabled {
-            ""
-        } else {
-            OFF_OVERLAY
-        }
+        overlay(&snapshot(&self.shared).0).0
     }
 
     #[zbus(property)]
     fn overlay_icon_pixmap(&self) -> Pixmaps {
-        Vec::new()
+        overlay(&snapshot(&self.shared).0).1
     }
 
     #[zbus(property)]
@@ -736,6 +789,7 @@ mod tests {
             profiles: vec!["Default".into(), "Diablo4".into()],
             locked: "Diablo4".into(),
             active: "Diablo4".into(),
+            looping: false,
         }
     }
 
@@ -841,5 +895,32 @@ mod tests {
         s.enabled = false;
         s.active = String::new();
         assert!(tooltip(&s, "en").starts_with("Remapping is off\n"));
+    }
+
+    #[test]
+    fn a_playing_loop_shows_a_dot_and_says_so() {
+        let mut s = state();
+        assert_eq!(overlay(&s), ("", Vec::new()));
+        s.looping = true;
+        let (name, pixmaps) = overlay(&s);
+        assert_eq!(name, "", "a name would win over the pixmap");
+        assert_eq!(pixmaps.len(), DOT_SIZES.len());
+        assert_eq!(
+            tooltip(&s, "en"),
+            "Remapping is on\nProfile: Diablo4\nMacro running"
+        );
+        s.enabled = false;
+        assert_eq!(overlay(&s), (OFF_OVERLAY, Vec::new()), "off wins");
+    }
+
+    #[test]
+    fn the_dot_is_a_green_disc_with_a_dark_ring_on_clear_corners() {
+        let (width, height, bytes) = dot(16);
+        assert_eq!((width, height, bytes.len()), (16, 16, 16 * 16 * 4));
+        let pixel = |x: usize, y: usize| &bytes[(y * 16 + x) * 4..(y * 16 + x) * 4 + 4];
+        assert_eq!(pixel(8, 8), [255, DOT_FILL[0], DOT_FILL[1], DOT_FILL[2]]);
+        assert_eq!(pixel(8, 0)[1..], DOT_RING, "the edge is the ring");
+        assert_eq!(pixel(0, 0)[0], 0, "corners are transparent");
+        assert_eq!(pixel(15, 15)[0], 0);
     }
 }

@@ -90,6 +90,7 @@
   "lock.tooltip": "フォーカス中のウィンドウに関係なく 1 つのプロファイルを使います。トレイのメニューからも選べます。",
   "status.locked": "プロファイル固定: {profile}",
   "tray.remapping": "割り当て",
+  "tray.looping": "マクロ実行中",
   "tray.open": "LinMBC を開く",
   "tray.quit": "終了（マウスは元の動作に戻ります）",
   "shortcut.toggle": "割り当てのオン／オフ",

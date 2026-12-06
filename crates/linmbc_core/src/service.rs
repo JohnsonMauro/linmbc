@@ -61,6 +61,8 @@ pub trait Grab {
     fn pump(&mut self) -> Result<Vec<ButtonRecord>, GrabError>;
     fn tick(&mut self) -> Result<(), GrabError>;
     fn next_deadline(&self) -> Option<f64>;
+    /// A toggle loop or a repeat is playing (`ActionRunner::is_looping`).
+    fn is_looping(&self) -> bool;
     /// Also writes the releases of loops that stop.
     fn set_actions(&mut self, actions: HashMap<Code, Action>) -> Result<(), GrabError>;
     /// Release held outputs, then the grab. Safe on an unplugged device.
@@ -393,6 +395,12 @@ impl<D: Devices, E: Events> Service<D, E> {
             .values()
             .filter_map(|g| g.next_deadline())
             .min_by(f64::total_cmp)
+    }
+
+    /// A toggle loop or a repeat is playing on any mouse (the tray's dot). Cheap:
+    /// the daemon asks after every batch of events.
+    pub fn is_looping(&self) -> bool {
+        self.grabs.values().any(|g| g.is_looping())
     }
 
     // --- state for the GUI -------------------------------------------------------
